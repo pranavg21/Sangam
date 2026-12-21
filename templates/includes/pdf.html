@@ -1,0 +1,1 @@
+{% if finance %}{% if fresh %}<form method="post" data-download action="{% url 'close-copy' close.id %}">{% csrf_token %}{% operation %}<button class="btn tiny">{% icon 'download' 15 %}PDF</button></form>{% else %}{% include 'includes/reauth.html' %}{% endif %}{% endif %}

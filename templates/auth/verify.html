@@ -1,0 +1,10 @@
+{% extends 'auth/base.html' %}{% load static %}
+{% block head %}<script defer src="{% static 'passkey.js' %}"></script>{% endblock %}
+{% block form %}<h1>{% if stage == 'enroll' %}Register your passkey{% else %}Verify your identity{% endif %}</h1>
+<p>Confirm on your device when prompted. This request expires in two minutes.</p>
+<form method="post" class="stack" id="webauthn" action="{% url 'verify' %}" data-stage="{{ stage }}" data-options="{{ options }}">{% csrf_token %}
+<input type="hidden" name="credential">
+<button type="button" class="btn primary" id="continue">{% icon 'fingerprint' %}{% if stage == 'enroll' %}Register passkey{% else %}Use passkey{% endif %}</button>
+<p role="alert" id="error" hidden></p><noscript>Enable JavaScript to use the browser's passkey interface.</noscript></form>
+<a href="{% url 'login' %}" class="link">Cancel</a>
+{% endblock %}

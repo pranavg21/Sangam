@@ -1,0 +1,64 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'bank' %}">Bank matching</a>{% icon 'chevron-right' 14 %} {{ c.payer.display }}</div>
+<div class="page-head"><div><div class="flex"><h1>{{ c.token }}</h1><span class="badge {{ c.tone }}">{{ c.match }}</span></div><p>{{ c.payer.display }} · {{ site.account }} · Posted {{ c.posted|date:"d M Y" }}</p></div>
+<a class="btn" href="{% url 'bank' %}?match=open">Other open entries {% icon 'arrow-right' 16 %}</a></div>
+<section class="panel stats three">
+  <div><small>Bank amount</small><strong>{{ c.amount|inr }}</strong></div>
+  <div><small>Allocated</small><strong class="positive">{{ c.applied|inr }}</strong></div>
+  <div><small>Remaining</small><strong>{{ c.remaining|inr }}</strong></div>
+</section>
+<div class="split"><div class="stack">
+{% if c.remaining and not c.voided %}
+<section class="panel">
+  <div class="panel-head"><h2>Open advice lines</h2><span class="counter">{{ page.paginator.count }}</span></div>
+  <div class="padded"><p class="visually-soft">Only lines for {{ c.payer.display }} in the same direction are shown. Matching references come first. Check the hospital's source before confirming the split.</p></div>
+  <form class="toolbar divided" method="get">{% include 'includes/search.html' with label="Case, line or advice token" %}<button class="btn">Find</button>{% if q %}<a class="link" href="{% url 'credit' c.id %}">Clear</a>{% endif %}</form>
+  {% for l in page %}
+  <div class="padded divided stack">
+    <div class="split-line">
+      <div><a href="{% url 'run' l.run.id %}" class="text-link">{{ l.run.ref }}</a> · <a href="{% url 'line' l.id %}">{{ l.claim.token }}</a><small>{{ l.token }} · {{ l.run.received|date:"d M Y" }}</small></div>
+      <div><strong>{{ l.remaining|inr }}</strong><small>Open amount</small></div>
+      {% if l.linked %}<span class="badge green">Same reference</span>{% endif %}
+    </div>
+    {% if accounts and writable %}
+    <details class="disclosure" {% if l.linked and forloop.first %}open{% endif %}>
+      <summary>Match to {{ l.token }} {% icon 'chevron-down' 16 %}</summary>
+      <form class="stack" method="post" action="{% url 'match' c.id l.id %}">{% csrf_token %}{% operation %}
+        <input type="hidden" name="credit_version" value="{{ c.version }}">
+        <input type="hidden" name="run_version" value="{{ l.run.version }}">
+        <div class="fields">
+          <label>Amount (₹)<input required name="amount" inputmode="decimal" value="{{ l.suggested|rupees }}" maxlength="16" autocomplete="off"><small>Maximum available in this direction</small></label>
+          {% include 'includes/proof.html' with example="MAP-2048A" %}
+        </div>
+        <label class="check"><input type="checkbox" name="checked" value="yes" required>I verified this entry and amount against the payment evidence.</label>
+        <button class="btn primary">{% icon 'link-2' 16 %}Confirm allocation</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% empty %}{% include 'includes/callout.html' with heading="No eligible lines" detail="Keep this amount unallocated until a supported line is available." %}{% endfor %}
+  {% include 'includes/pagination.html' %}
+</section>
+{% endif %}
+<section class="panel">
+  <div class="panel-head"><h2>Allocation history</h2></div>
+  {% for a in links %}
+  <div class="padded stack divided">
+    <div class="split-line"><div><a href="{% url 'run' a.line.run_id %}" class="text-link">{{ a.line.run.ref }}</a> · <a href="{% url 'line' a.line.id %}">{{ a.line.claim.token }} / {{ a.line.token }}</a><small>{{ a.created|date:"d M Y, H:i" }} · {{ a.maker.name }}</small></div><strong class="money">{{ a.amount|inr }}</strong></div>
+    <div class="flex"><span class="badge {% if not a.reverses and not a.reversal %}green{% endif %}">{% if a.reverses %}Reversal{% elif a.reversal %}Reversed{% else %}Confirmed{% endif %}</span><small>Proof · {{ a.evidence }}</small></div>
+    {% if accounts and writable and not a.reverses and not a.reversal %}
+      {% include 'includes/decision_form.html' with type="reversal" obj=a action="Request reversal" hint="A finance reviewer must approve a new, opposite entry. This reopens the original balance." danger=True %}
+    {% endif %}
+  </div>
+  {% empty %}<div class="padded muted">No allocations recorded.</div>{% endfor %}
+</section>
+</div>
+<div class="stack">
+  <section class="panel padded stack"><h2>Bank evidence</h2><dl class="facts">
+  <dt>Account</dt><dd>{{ site.account }}</dd><dt>Source</dt><dd>{{ c.source }}</dd><dt>Transfer reference</dt><dd>{{ c.reference|default:"—" }}</dd><dt>Value date</dt><dd>{{ c.value_date|date:"d M Y" }}</dd><dt>Entered by</dt><dd>{{ c.entered_by.name }}</dd>
+  </dl>
+  {% for i in issues %}<a class="link" href="{% url 'exception' i.pk %}">View open question {% icon 'arrow-right' 16 %}</a>{% endfor %}
+  {% if accounts and writable and not c.voided and not c.applied %}{% include 'includes/decision_form.html' with type="void" obj=c action="Void bank entry" danger=True %}{% endif %}
+  </section>
+  {% include 'includes/requests.html' with requests=decisions %}
+</div></div>{% endblock %}

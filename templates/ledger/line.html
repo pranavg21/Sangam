@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block main %}
+<div class="crumbs"><a href="{% url 'settlements' %}">Settlements</a>{% icon 'chevron-right' 14 %}<a href="{% url 'run' r.pk %}">{{ r.ref }}</a>{% icon 'chevron-right' 14 %}{{ l.token }}</div>
+<div class="page-head"><div><h1>{{ l.claim.token }}</h1><p>{{ r.payer.display }} · {{ l.get_kind_display }} line · {{ l.get_reason_display }}</p></div>{% if cash_item %}<a class="btn primary" href="{% url 'bank' %}?match=open&amp;payer={{ r.payer.id }}">Find bank receipt {% icon 'arrow-right' 16 %}</a>{% endif %}</div>
+<section class="panel stats three">
+  <div><small>Expected payer share</small><strong>{{ l.claim.expected|inr }}</strong><small>{{ l.claim.get_basis_display }}</small></div>
+  <div><small>Allowed across active lines</small><strong>{{ amount|inr }}</strong></div>
+  <div><small>Expected less allowed</small><strong>{{ l.gap|inr }}</strong><small>{% if l.gap == None %}Verify expectation{% elif l.gap < 0 %}Review excess allowance{% elif l.gap %}Check reason and evidence{% else %}No difference{% endif %}</small></div>
+</section>
+<div class="split">
+<div class="stack">
+<section class="panel">
+<div class="panel-head"><h2>Case history</h2></div>
+<div class="table-scroll"><table><thead><tr><th>Advice</th><th>Type</th><th class="num">Allowed</th><th class="num">Net</th><th>Status</th></tr></thead>
+<tbody>{% for item in entries %}<tr data-row><td><a class="row-link" href="{% url 'line' item.id %}">{{ item.run.ref }} / {{ item.token }}</a><small>{{ item.run.received|date:"d M Y" }}</small></td><td>{{ item.get_kind_display }}</td><td class="num">{{ item.gross|inr }}</td><td class="num">{{ item.net|inr }}</td><td>{{ item.run.get_status_display }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if offsets %}<section class="panel"><div class="panel-head"><h2>Later adjustments</h2></div>
+{% for item in offsets %}<a class="row" href="{% url 'line' item.id %}"><span>{{ item.run.ref }} / {{ item.token }}<small>{{ item.get_adjustment_type_display }} · {{ item.run.get_status_display }}</small></span><strong>{{ item.adjustment|inr }}</strong></a>{% endfor %}</section>{% endif %}
+<section class="panel">
+<div class="panel-head"><h2>Questions and outcomes</h2></div>
+{% include 'includes/issues.html' %}
+{% if writable and billing and r.status != 'void' %}<div class="padded divided">
+<details class="disclosure"><summary>Add payer query {% icon 'chevron-down' 16 %}</summary>
+<form method="post" action="{% url 'query' l.pk %}" class="stack">{% csrf_token %}{% operation %}<input type="hidden" name="version" value="{{ r.version }}">
+{% include 'includes/proof.html' with label="Query evidence token" %}<p class="visually-soft">A new query reopens the run for review. Verify the deadline separately.</p><button class="btn">Record query</button></form>
+</details></div>{% endif %}</section>
+{% include 'includes/requests.html' with requests=history %}
+</div>
+<div class="stack">
+<section class="panel padded stack">
+<h2>{{ r.ref }} · {{ l.token }}</h2>
+<dl class="facts"><dt>Allowed</dt><dd>{{ l.gross|inr }}</dd><dt>Withheld</dt><dd>{{ l.tax|inr }}</dd><dt>{{ l.get_adjustment_type_display }}</dt><dd>{{ l.adjustment|inr }}</dd>
+{% if l.prior_id %}<dt>Prior line</dt><dd><a class="text-link" href="{% url 'line' l.prior_id %}">{{ l.prior.run.ref }} / {{ l.prior.token }}</a></dd>{% endif %}
+<dt>Line evidence</dt><dd>{{ l.evidence|default:"—" }}</dd><dt class="total">Net advised</dt><dd class="total">{{ l.net|inr }}</dd><dt>Matched</dt><dd>{{ l.paid|inr }}</dd><dt>Open cash</dt><dd>{{ l.remaining|inr }}</dd></dl>
+{% for a in l.movements %}<a class="link" href="{% url 'credit' a.credit_id %}">{{ a.credit.token }} · {{ a.amount|inr }} {% icon 'arrow-right' 15 %}</a>{% endfor %}
+</section>
+<section class="panel padded stack">
+  <h2>Expectation · v{{ l.claim.version }}</h2>
+  <dl class="facts"><dt>Basis</dt><dd>{{ l.claim.get_basis_display }}</dd><dt>Proof</dt><dd>{{ l.claim.evidence|default:"—" }}</dd><dt>Recorded by</dt><dd>{{ l.claim.verified_by.name|default:"—" }}</dd></dl>
+  {% if billing and writable %}
+  <details class="disclosure"><summary>Revise expectation {% icon 'chevron-down' 16 %}</summary>
+  <form action="{% url 'change' 'expectation' l.claim_id %}" method="post" class="stack">{% csrf_token %}{% operation %}<input type="hidden" name="version" value="{{ l.claim.version }}">
+    <label>Revised expected share (₹)<input name="expected" inputmode="decimal" maxlength="14" required></label>
+    <label>Reason<select name="reason" required><option value="">Choose a reason</option><option value="tariff">Tariff</option><option value="exclusion">Valid exclusion</option><option value="patient_share">Patient share</option><option value="confirmed">Evidence confirmed</option><option value="correction">Source correction</option></select></label>
+    {% include 'includes/proof.html' %}
+    <button class="btn primary">Request approval</button>
+  </form></details>{% endif %}
+</section></div></div>
+{% endblock %}

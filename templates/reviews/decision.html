@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'approvals' %}">Approvals</a>{% icon 'chevron-right' 14 %}{{ a.label }}</div>
+<div class="page-head"><div><div class="flex"><h1>{{ a.get_kind_display }}</h1>{% include 'includes/state.html' with state=a.state %}</div>
+<p>{{ a.label }} · Requested by {{ a.maker.name }} on {{ a.created|date:"d M Y, H:i" }} IST</p></div>
+<div class="actions"><a class="btn" href="{% url route.0 route.1 %}">View source {% icon 'arrow-up-right' 16 %}</a>
+{% if a.close %}{% include 'includes/pdf.html' with close=a.close %}{% endif %}</div></div>
+{% if a.state == 'approved' %}<div class="notice good">{% icon 'badge-check' %}<span>Approved by <strong>{{ a.reviewer.name }}</strong> on {{ a.decided_at|date:"d M Y, H:i" }} IST.{% if a.close %} This is the snapshot at sign-off. Open questions remain assigned.{% endif %}</span></div>
+{% elif a.state != 'pending' %}<div class="notice warning">{% icon 'circle-alert' %}{{ a.state|capfirst }} · {{ a.reason|label }} · {{ a.decided_at|date:"d M Y, H:i" }} IST{% if a.reviewer_id %} · {{ a.reviewer.name }}{% endif %}. Review the current source before resubmitting.</div>
+{% elif own or not finance %}<div class="notice">{% icon 'user-check' %}A different finance lead must review this request.{% if demo %} Use the profile menu to switch demo roles, then return to Approvals.{% endif %}</div>
+{% elif prepared %}<div class="notice warning">{% icon 'shield-check' %}You prepared advice, bank evidence or source checks for this close. Another finance lead must approve it.</div>{% endif %}
+{% if snapshot %}{% include 'includes/snapshot.html' %}
+{% else %}<section class="panel padded stack"><h2>Requested change</h2>
+<dl class="facts">{% for k,v in a.payload.items %}<dt>{{ k|label }}</dt><dd class="wrap-anywhere">
+{% if k == 'amount' or k == 'expected' or k == 'previous' and a.kind == 'expectation' %}{{ v|inr }}{% elif k == 'count_first_day' or k == 'receipt_required' %}{{ v|truefalse }}{% else %}{{ v|default:"—" }}{% endif %}</dd>{% endfor %}</dl></section>{% endif %}
+{% if a.state == 'pending' and finance and writable and not own %}
+<section class="panel padded stack"><h2>Independent decision</h2>
+{% if fresh %}
+{% if not prepared %}<form method="post" class="stack" action="{% url 'decide' a.id %}">{% csrf_token %}{% operation %}
+<label class="check"><input type="checkbox" name="checked" value="yes" required>I checked the original evidence and accept the change{% if snapshot %}, including the listed open items{% endif %}.</label>
+<button class="btn primary" name="decision" value="approve">{% icon 'check' 16 %}Approve{% if snapshot %} close{% endif %}</button></form>{% endif %}
+<details class="disclosure"><summary>Return for correction {% icon 'chevron-down' 16 %}</summary>
+<form method="post" class="stack" action="{% url 'decide' a.id %}">{% csrf_token %}{% operation %}
+<label>Reason<select name="reason" required><option value="">Select reason</option><option value="evidence">Missing evidence</option><option value="totals">Totals differ</option><option value="incorrect">Incorrect details</option><option value="duplicate">Duplicate</option><option value="scope">Outside scope</option><option value="withdrawn">Withdrawn</option></select></label>
+<button type="submit" class="btn red" name="decision" value="reject">Return for correction</button></form></details>
+{% else %}<p>Verify your identity again before deciding.</p>{% include 'includes/reauth.html' %}{% endif %}</section>{% endif %}
+<p class="visually-soft wrap-anywhere">Request {{ a.pk|mask_id }} · {% if snapshot %}Snapshot{% else %}Source version{% endif %} digest {{ a.digest }}</p>
+{% endblock %}

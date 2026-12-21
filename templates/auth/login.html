@@ -1,0 +1,9 @@
+{% extends 'auth/base.html' %}{% block form %}
+<h1>Sign in</h1><p>Use your hospital account and registered passkey.</p>
+<form method="post" class="stack">{% csrf_token %}
+<label>Username<input autocomplete="username" name="username" maxlength="150" required autofocus></label>
+<label>Password<input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+<button class="btn primary">Continue {% icon 'arrow-right' 16 %}</button>
+</form><a class="link" href="{% url 'enroll' %}">Activate an invitation</a>
+<small>Lost your key? Contact your hospital administrator for independently verified recovery.</small>
+{% endblock %}

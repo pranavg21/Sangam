@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="crumbs">{% if kind == 'advice' %}<a href="{% url 'settlements' %}">Settlements</a>{% else %}<a href="{% url 'bank' %}">Bank matching</a>{% endif %}{% icon 'chevron-right' 14 %} Enter records</div>
+<div class="page-head"><div><h1>{{ title }}</h1><p>{{ site.name }} · {{ site.account }} · INR</p></div>
+<div class="actions">{% if demo %}{% if code %}<a class="btn" href="{{ request.path }}">Clear example</a>{% else %}<a class="btn" href="{% params example='new' %}">{% icon 'file-text' 16 %}Fill example</a>{% endif %}{% endif %}
+<a class="btn" href="{% url 'sample' kind %}{% if code %}?sample={{ code }}{% endif %}">{% icon 'download' 16 %}{% if code %}Example CSV{% else %}CSV template{% endif %}</a>
+</div></div>
+<div class="notice {% if demo %}warning{% endif %}">{% icon 'shield-check' 19 %}<span>{% if demo %}<strong>Fictional data only.</strong> {% endif %}Use short hospital-generated tokens. Keep names, contact details, policy numbers, medical records and bank identifiers out of every field.</span></div>
+<div class="split">
+  <form method="post" enctype="multipart/form-data" class="stack" autocomplete="off">
+    {% csrf_token %}{% operation %}<input type="hidden" name="mode" value="{{ mode }}"><input type="hidden" name="size" value="{{ rows|length }}">
+    <section class="panel">
+      <nav class="tabs" aria-label="Input format"><a {% if mode == "manual" %}class="active"{% endif %} href="{% params mode='manual' %}">Manual entry</a><a {% if mode == "file" %}class="active"{% endif %} href="{% params mode='file' %}">CSV upload</a></nav>
+      <div class="padded stack">
+      <h2><span class="step-number">1</span> Source controls</h2>
+      <p class="visually-soft">Read these totals independently from the {% if kind == "advice" %}original payer advice{% else %}bank source{% endif %}. The entries must agree before posting.</p>
+      {% if kind == "advice" %}<p class="visually-soft">Keep each advice intact. Use CSV for 11–100 lines. If it exceeds 100 lines or 256 KiB, ask finance to review the original manually.</p>{% endif %}
+      <div class="fields">
+        <label>Payer<select name="payer" required><option value="">Choose payer</option>{% for p in payers %}<option value="{{ p.id }}" {% if draft.payer.pk == p.pk %}selected{% endif %}>{{ p.display }}</option>{% endfor %}</select></label>
+        <label>Source token<input name="source" placeholder="SRC-1042" value="{{ draft.source }}" maxlength="32" required></label>
+        {% if kind == "advice" %}<label>Advice ID<input name="ref" placeholder="ADV-1042" value="{{ draft.ref }}" maxlength="32" required></label>
+        <label>Gross allowed (₹)<input inputmode="decimal" name="gross" placeholder="0.00" value="{{ draft.gross }}" maxlength="14" required></label>
+        <label>Decision date<input type="date" name="decision" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+        <label>Advice received<input type="date" name="received" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>{% endif %}
+        <label>{% if kind == 'advice' %}Advice lines{% else %}Bank entries{% endif %}<input type="number" min="1" max="100" name="count" required value="{% if draft.count %}{{ draft.count }}{% elif mode == 'manual' %}{{ rows|length }}{% endif %}"></label>
+        <label>Net total (₹)<input inputmode="decimal" name="net" value="{{ draft.net }}" placeholder="0.00" maxlength="15" required></label>
+      </div>
+      {% if kind == "advice" %}<details class="disclosure"><summary>Replacing a voided advice? {% icon 'chevron-down' 16 %}</summary>
+        <label>Prior advice ID<input name="replaces" maxlength="32" placeholder="ADV-1041"><small>Use a new advice ID for the replacement. Prior expectations remain intact.</small></label>
+      </details>{% endif %}</div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2><span class="step-number">2</span> {% if mode == 'file' %}Upload extract{% elif kind == 'advice' %}Advice lines{% else %}Bank entries{% endif %}</h2></div>
+      {% if mode == "file" %}
+      <div class="padded stack">
+        <label>CSV extract<input type="file" name="batch" required accept=".csv,text/csv"><small>One UTF-8 file · Maximum 100 rows and 256 KiB</small></label>
+        <p class="visually-soft">Keep the template headers and order. Remove all unapproved columns. The entire batch is rejected if a row is invalid.</p>
+        <details class="disclosure"><summary>Expected columns {% icon 'chevron-down' 16 %}</summary><p class="wrap-anywhere caption">{{ headers|join:", " }}</p></details>
+      </div>
+      {% else %}
+      <div data-rows>{% for row in rows %}<fieldset class="padded divided stack" data-entry>
+        <h3>{% if kind == "advice" %}Line{% else %}Entry{% endif %} <span data-index>{{ forloop.counter }}</span></h3>
+        {% if kind == "advice" %}
+        <div class="fields">
+          <label>Line token<input name="r{{ forloop.counter0 }}_line" maxlength="32" required value="{{ row.line }}" placeholder="L-01"></label>
+          <label>Case token<input name="r{{ forloop.counter0 }}_claim" maxlength="32" required value="{{ row.claim }}" placeholder="CLM-5201"></label>
+          <label>Type<select name="r{{ forloop.counter0 }}_kind"><option value="initial" {% if row.kind != 'supplement' %}selected{% endif %}>Initial</option><option value="supplement" {% if row.kind == 'supplement' %}selected{% endif %}>Supplement</option></select></label>
+          <label>Expected payer share (₹)<input name="r{{ forloop.counter0 }}_expected" inputmode="decimal" maxlength="14" placeholder="Leave blank if unknown" value="{{ row.expected }}"></label>
+          <label>Expectation basis<select name="r{{ forloop.counter0 }}_basis">{% for key,name in bases %}<option value="{{ key }}" {% if key == row.basis or not row.basis and key == 'unknown' %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+          <label>Evidence token<input maxlength="32" name="r{{ forloop.counter0 }}_evidence" value="{{ row.evidence }}" placeholder="DOC-2048"></label>
+          <label>Gross allowed (₹)<input name="r{{ forloop.counter0 }}_gross" required inputmode="decimal" maxlength="14" value="{{ row.gross }}"></label>
+          <label>Withheld (₹)<input name="r{{ forloop.counter0 }}_tax" required inputmode="decimal" maxlength="14" value="{{ row.tax|default:'0' }}"></label>
+          <label>Signed adjustment (₹)<input name="r{{ forloop.counter0 }}_adjustment" required inputmode="decimal" maxlength="15" value="{{ row.adjustment|default:'0' }}"></label>
+          <label>Adjustment type<select name="r{{ forloop.counter0 }}_adjustment_type">{% for key,name in adjustments %}<option value="{{ key }}" {% if key == row.adjustment_type %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+          <label>Prior advice ID<input name="r{{ forloop.counter0 }}_prior_run" maxlength="32" value="{{ row.prior_run }}" placeholder="If adjusted"></label>
+          <label>Prior line token<input name="r{{ forloop.counter0 }}_prior_line" maxlength="32" value="{{ row.prior_line }}" placeholder="If adjusted"></label>
+          <label>Net advised (₹)<input name="r{{ forloop.counter0 }}_net" required inputmode="decimal" maxlength="15" value="{{ row.net }}"></label>
+          <label>Payer reason<select name="r{{ forloop.counter0 }}_reason">{% for key,name in reasons %}<option value="{{ key }}" {% if key == row.reason %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+        </div>
+        {% else %}<div class="fields">
+          <label>Transaction token<input name="r{{ forloop.counter0 }}_transaction" maxlength="32" required placeholder="TXN-1042" value="{{ row.transaction }}"></label>
+          <label>Signed amount (₹)<input name="r{{ forloop.counter0 }}_amount" maxlength="15" inputmode="decimal" required value="{{ row.amount }}"></label>
+          <label>Posted on<input name="r{{ forloop.counter0 }}_posted" type="date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+          <label>Value date<input name="r{{ forloop.counter0 }}_value_date" type="date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+          <label>Advice reference<input name="r{{ forloop.counter0 }}_reference" maxlength="32" value="{{ row.reference }}" placeholder="Optional advice ID"></label>
+        </div>{% endif %}
+      </fieldset>{% endfor %}</div>
+      <div class="toolbar divided"><button class="btn" type="button" data-add-row {% if rows|length >= 10 %}hidden{% endif %}>{% icon 'plus' 16 %}Add row</button>
+      <button class="btn" type="button" data-remove-row {% if rows|length < 2 %}hidden{% endif %}>Remove last</button><small data-counter aria-live="polite">{{ rows|length }} of 10</small></div>
+      {% endif %}
+    </section>
+    <div class="actions"><button class="btn primary">Preview entries {% icon 'arrow-right' 16 %}</button><a class="btn" href="{% if kind == 'advice' %}{% url 'settlements' %}{% else %}{% url 'bank' %}{% endif %}">Cancel</a></div>
+  </form>
+  <aside class="panel padded stack">
+    <h2>Before you post</h2><p class="visually-soft">Use a new source token for each extract. Keep the lookup key in the hospital. Use capital letters and short codes such as REF-1042.</p>
+    {% if kind == "advice" %}
+      <h3>Payer share</h3><p class="visually-soft">Enter the expected amount from the agreement, excluding the patient share. Leave it blank if unverified. A supplement carries the original expectation.</p>
+      <h3>Check the arithmetic</h3><p class="visually-soft">Subtract withholding from gross allowed, then add the signed adjustment. A prior offset needs a minus sign, prior advice, line and evidence.</p>
+    {% else %}<h3>Bank entries</h3><p class="visually-soft">Enter each credit once. Debits use negative amounts. A matching reference suggests a link. You still verify each allocation.</p>{% endif %}
+    <h3>Amount format</h3><p class="visually-soft">Use plain rupees with up to two decimal places. Omit commas and currency symbols.</p>
+    <a href="{% url 'guide' %}" class="link">Read the guide {% icon 'arrow-right' 16 %}</a>
+  </aside>
+</div>{% endblock %}

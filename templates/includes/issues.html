@@ -1,0 +1,6 @@
+{% if issues %}<div class="rows">{% for i in issues %}
+<a href="{% url 'exception' i.id %}" class="row">
+  <span><strong>{{ i.get_kind_display }}{% if i.amount != None %} · {{ i.amount|inr }}{% endif %}</strong><small>{{ i.reference }} · {{ i.owner.name }}</small></span>
+  <span class="badge {{ i.tone }}">{{ i.urgency }}</span>
+</a>{% endfor %}</div>
+{% else %}<div class="padded muted">No outstanding questions.</div>{% endif %}

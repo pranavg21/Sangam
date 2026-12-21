@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block main %}
+<div class="crumbs"><a href="{% url 'settlements' %}">Settlements</a>{% icon 'chevron-right' 14 %}{{ r.payer.display }}</div>
+<div class="page-head"><div><div class="flex"><h1>{{ r.ref }}</h1><span class="badge {{ r.tone }}"><i></i>{{ r.get_status_display }}</span></div>
+<p>{{ r.payer.display }} · Received {{ r.received|date:"d M Y" }} · {{ r.line_count }} line{{ r.line_count|pluralize }}</p></div>
+<div class="actions">
+{% if r.status != 'void' and r.open_cash %}{% if demo and example_code and accounts and writable and not suggestions %}<a class="btn" href="{% url 'bank-intake' %}?example={{ example_code }}">Fill matching example</a>{% endif %}
+<a class="btn" href="{% url 'bank' %}?payer={{ r.payer_id }}&amp;match=open">{% icon 'landmark' 16 %}Find receipts</a>{% endif %}
+{% if pending %}<a class="btn primary" href="{% url 'approval' pending.pk %}">View approval {% icon 'arrow-right' 16 %}</a>
+{% elif r.status == 'review' and writable %}<a class="btn primary" href="{% url 'close' r.id %}">{% icon 'clipboard-check' %}Review close</a>
+{% elif r.status == 'closed' or r.status == 'exceptions' %}<a class="btn primary" href="{% url 'approval' closes.0.approval_id %}">View signed close {% icon 'arrow-right' 16 %}</a>{% endif %}
+</div></div>
+{% if r.status == 'void' %}<div class="notice warning">{% icon 'archive' %}Voided advice is retained for review. Its amounts are excluded from live balances.</div>{% endif %}
+<section class="panel stats four" aria-label="Settlement totals">
+<div><small>Gross allowed</small><strong>{{ r.gross_control|inr }}</strong></div>
+<div><small>Net advised</small><strong>{{ r.net_control|inr }}</strong></div>
+<div><small>Matched cash</small><strong>{{ r.received_cash|inr }}</strong></div>
+<div><small>Open cash · absolute</small><strong>{{ r.open_cash|inr }}</strong></div>
+</section>
+{% if r.status != 'void' %}
+{% if r.difference or r.unknown %}<div class="notice warning">{% icon 'circle-alert' 19 %}<span>{% if not r.open_cash %}<strong>Cash balances.</strong> {% endif %}{% if r.difference %}Allowed amounts fall <strong>{{ r.difference|inr }}</strong> short of verified expectations on individual cases. Check each reason before counting any recovery. {% endif %}{% if r.unknown %}Verify {{ r.unknown }} missing expectation{{ r.unknown|pluralize }} separately.{% endif %}</span></div>
+{% elif not r.open_cash %}<div class="notice good">{% icon 'circle-check' %}All advice lines balance against cash. Review any outstanding questions before close.</div>{% endif %}{% endif %}
+<section class="panel">
+<div class="panel-head"><h2>Advice lines</h2><small>{{ r.matched }} matched · {{ r.partial }} partial · {{ r.unmatched }} unmatched</small></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Advice line breakdown">
+<table><thead><tr><th>Case token</th><th>Line</th><th class="num">Expected</th><th class="num">Allowed</th><th class="num">Withheld</th><th class="num">Adjustment</th><th class="num">Net</th><th class="num">Matched</th><th class="num">Open</th><th><span class="sr">View</span></th></tr></thead>
+<tbody>{% for l in visible %}<tr data-row>
+<td><a class="row-link" href="{% url 'line' l.pk %}">{{ l.claim.token }}</a><small>{{ l.get_kind_display }}</small></td><td>{{ l.token }}</td>
+<td class="num">{% if l.kind == 'initial' %}{{ l.claim.expected|inr }}{% else %}Carried{% endif %}</td><td class="num">{{ l.gross|inr }}</td><td class="num">{{ l.tax|inr }}</td>
+<td class="num">{{ l.adjustment|inr }}</td><td class="num">{{ l.net|inr }}</td><td class="num">{{ l.paid|inr }}</td><td class="num">{{ l.remaining|inr }}</td><td class="go">{% icon 'chevron-right' 16 %}</td></tr>{% endfor %}</tbody></table>
+</div>{% if r.line_count > visible|length %}<a class="row divided link" href="{% params details='all' %}">First 25 lines · Show all {{ r.line_count }} lines {% icon 'chevron-down' 16 %}</a>{% endif %}</section>
+<div class="split"><div class="stack">
+{% if suggestions and r.open_cash and r.status != 'void' %}<section class="panel"><div class="panel-head"><h2>Possible receipts</h2><span class="badge amber">Verify first</span></div>
+{% for c in suggestions %}<a class="row" href="{% url 'credit' c.id %}"><span>{{ c.token }}<small>Reference matches this advice</small></span><strong>{{ c.remaining|inr }}</strong></a>{% endfor %}</section>{% endif %}
+<section class="panel"><div class="panel-head"><h2>Bank allocations</h2><span class="badge {% if not r.open_cash %}green{% else %}amber{% endif %}">{{ r.percent }}% of lines matched</span></div>
+{% if has_allocations %}<div class="table-scroll" role="region" tabindex="0" aria-label="Bank allocations"><table><thead><tr><th>Bank entry</th><th>Line</th><th>Evidence</th><th class="num">Allocated</th></tr></thead><tbody>
+{% for l in r.items %}{% for a in l.active_allocations %}<tr data-row><td><a class="row-link" href="{% url 'credit' a.credit_id %}">{{ a.credit.token }}</a><small>{{ a.credit.posted|date:"d M Y" }}</small></td>
+<td>{{ l.token }}</td><td>{{ a.evidence }}</td><td class="num">{{ a.amount|inr }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table></div>{% else %}<p class="padded muted">No active allocations for this advice.</p>{% endif %}</section>
+<section class="panel" id="questions"><div class="panel-head"><h2>Open questions</h2><span class="badge">{{ question_count }}</span></div>{% include 'includes/issues.html' %}{% if question_count > issues|length %}<a class="row divided link" href="{% params questions='all' %}#questions">Show all {{ question_count }} questions {% icon 'chevron-down' 16 %}</a>{% endif %}</section>
+{% if closes %}<section class="panel"><div class="panel-head"><h2>Signed copies</h2></div>{% for c in closes %}<div class="row">
+<a class="text-link" href="{% url 'approval' c.approval_id %}">{{ c.created|date:"d M Y, H:i" }} · {{ c.approval.reviewer.name }}<small>{{ c.digest|excerpt }} · {{ c.snapshot.exceptions|length }} open at sign-off</small></a>
+{% include 'includes/pdf.html' with close=c %}</div>{% endfor %}</section>{% endif %}
+{% include 'includes/requests.html' with requests=decisions %}
+</div><div class="stack">
+<section class="panel padded stack"><h2>From allowance to cash</h2>
+<dl class="facts"><dt>Allowed</dt><dd>{{ r.gross_control|inr }}</dd><dt>Less withholding</dt><dd>{{ r.tax|inr }}</dd><dt>Signed adjustments</dt><dd>{{ r.adjustments|inr }}</dd>
+<dt class="total">Net advised</dt><dd class="total">{{ r.net_control|inr }}</dd><dt>Matched cash</dt><dd>{{ r.received_cash|inr }}</dd><dt>Signed balance</dt><dd>{{ r.balance|inr }}</dd></dl>
+<p class="visually-soft">Open cash adds the size of each unmatched amount. Opposite signs cannot hide an outstanding line.</p></section>
+<section class="panel padded stack"><h2>Source controls</h2>
+<dl class="facts"><dt>Source</dt><dd>{{ r.source }}</dd><dt>Decision</dt><dd>{{ r.decision|date:"d M Y" }}</dd><dt>Entered by</dt><dd>{{ r.entered_by.name }}</dd><dt>Revision</dt><dd>{{ r.version }}</dd>
+{% if r.replaces_id %}<dt>Replaces</dt><dd><a class="link" href="{% url 'run' r.replaces_id %}">{{ r.replaces.ref }}</a></dd>{% endif %}
+<dt>Coverage</dt><dd>{% if checks %}{{ checks.evidence }}{% else %}Unchecked{% endif %}</dd></dl>
+<a class="link" href="{% url 'coverage' %}?payer={{ r.payer_id }}">Check source coverage {% icon 'arrow-right' 16 %}</a>
+{% if writable %}{% if r.status == 'review' and not has_allocations %}{% if billing or accounts %}{% include 'includes/decision_form.html' with action='Void this advice' type='cancel' obj=r danger=True hint='A different finance lead must approve. The original remains in history.' %}{% endif %}{% elif r.status == 'closed' or r.status == 'exceptions' %}{% include 'includes/decision_form.html' with action='Reopen settlement' type='reopen' obj=r %}{% endif %}{% endif %}
+</section></div></div>{% endblock %}

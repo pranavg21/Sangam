@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block main %}
+<div class="crumbs"><a href="{% url 'run' r.id %}">{{ r.ref }}</a>{% icon 'chevron-right' 14 %} Close</div>
+<div class="page-head"><h1>Review close</h1></div>
+{% if problem %}<div class="notice warning">{% icon 'triangle-alert' %}{{ problem }}</div><div class="actions">
+<a class="btn primary" href="{% url 'coverage' %}?payer={{ r.payer.pk }}">Check coverage</a><a class="btn" href="{% url 'run' r.id %}">Return to settlement</a></div>
+{% else %}
+{% include 'includes/snapshot.html' %}
+{% if period_queue %}<aside class="notice">Across this payer’s checked dates, {{ period_queue.count }} open bank entries total {{ period_queue.total|inr }} in absolute value as of {{ period_queue.as_of|date:"d M Y, H:i:s" }} IST. This live queue is outside the signed sheet. The handoff above includes every linked or directly referenced open entry.</aside>{% endif %}
+{% if writable %}<form class="panel padded stack" method="post" action="{% url 'submit-close' r.id %}">{% csrf_token %}{% operation %}
+<input type="hidden" name="version" value="{{ r.version }}"><input type="hidden" name="signature" value="{{ signature }}">
+<h2>{% if snapshot.exceptions %}Close with exceptions{% else %}Close with no exceptions{% endif %}</h2>
+<p class="visually-soft">An independent finance lead must approve this exact snapshot. Open items remain assigned after sign-off.</p>
+<label class="check"><input type="checkbox" name="verified" value="yes" required>I checked the original source totals and the handoff for every open item.</label>
+<button class="btn primary">Submit for approval {% icon 'arrow-right' 16 %}</button>
+</form>{% endif %}{% endif %}{% endblock %}

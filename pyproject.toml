@@ -1,0 +1,44 @@
+[project]
+name = "sangam-desk"
+version = "0.2.0"
+description = "Hospital settlement review for private insurance payment runs"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "Django>=5.2.20,<5.3",
+    "psycopg[binary]>=3.2.12,<4",
+    "gunicorn>=23.0",
+    "whitenoise>=6.9,<7",
+    "webauthn>=2.6,<3",
+    "argon2-cffi>=25",
+    "dj-database-url>=3,<4",
+    "reportlab>=4.4,<5",
+    "uharfbuzz>=0.55,<1",
+    "boto3>=1.40,<2",
+]
+[dependency-groups]
+dev = [
+    "ruff>=0.14",
+    "coverage>=7.10",
+    "pytest>=8.4",
+    "pytest-django>=4.11",
+    "playwright>=1.55",
+    "freezegun>=1.5",
+    "beautifulsoup4>=4.14",
+    "pypdf>=6.1",
+    "axe-playwright-python>=0.1.5"
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "sangam.settings"
+testpaths = ["tests"]
+markers = ["browser: full headless browser workflows"]
+addopts = "--strict-markers"
+[tool.coverage.run]
+source = ["desk","sangam"]
+omit = ["*/migrations/*","*/wsgi.py"]

@@ -1,0 +1,3 @@
+<form method="post" data-download action="{% url 'export' kind %}">{% csrf_token %}{% operation %}
+{% if kind != "actions" %}{% include 'includes/filter_values.html' %}{% endif %}
+<button class="btn">{% icon 'download' 16 %}{{ label }} · {% if kind == "actions" and queue_count > 10000 %}ZIP{% else %}CSV{% endif %}</button></form>

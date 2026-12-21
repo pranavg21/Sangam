@@ -1,0 +1,6 @@
+<details class="popover payer-filter">
+<summary class="btn">{% icon 'list-filter' 16 %}{{ active_payer.display|default:"All payers" }}{% icon 'chevron-down' 14 %}</summary>
+<div class="pop"><span class="pop-title">Filter by payer</span>
+  <a class="pop-link" href="{% params payer='' page='' %}">All payers {% if not active_payer %}{% icon 'check' 16 %}{% endif %}</a>
+  {% for obj in payers %}<a class="pop-link" href="{% params payer=obj.id page='' %}">{{ obj.display }} {% if active_payer.pk == obj.pk %}{% icon 'check' 16 %}{% endif %}</a>{% endfor %}
+</div></details>

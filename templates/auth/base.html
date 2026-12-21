@@ -1,0 +1,6 @@
+{% extends "shell.html" %}{% load static %}
+{% block body %}<main class="center"><section class="panel auth-panel stack">
+<a href="/" class="brand"><img src="{% static 'mark.svg' %}" alt="" width="34" height="34">Sangam</a>
+{% if problem %}<p role="alert" class="notice danger">{{ problem }}</p>{% endif %}
+{% block form %}{% endblock %}
+</section></main>{% endblock %}

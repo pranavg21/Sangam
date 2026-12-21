@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block main %}
+<div class="page-head"><div><h1>Exceptions</h1><p>Verify missing deadlines first. Follow the assigned owner and backup through resolution.</p></div>
+<div class="actions">{% include 'includes/payer.html' %}<a class="btn" href="{% url 'reports' %}#handoff">{% icon 'clipboard-list' 17 %}Handoff</a></div></div>
+<section class="panel">
+<nav class="tabs" aria-label="Exception status">
+<a {% if status == "open" %}class="active"{% endif %} href="{% params status='open' page='' %}">All open</a>
+<a {% if status == "today" %}class="active"{% endif %} href="{% params status='today' page='' %}">Act today</a>
+<a {% if status == "unknown" %}class="active"{% endif %} href="{% params status='unknown' page='' %}">Unverified cutoffs</a>
+<a {% if status == "resolved" %}class="active"{% endif %} href="{% params status='resolved' page='' %}">Resolved</a>
+</nav>
+<form class="toolbar" method="get" role="search">
+  <input type="hidden" name="status" value="{{ status }}">{% if active_payer %}<input type="hidden" name="payer" value="{{ active_payer.id }}">{% endif %}
+  {% include 'includes/search.html' with label="Reference or owner" %}
+  <select name="kind" aria-label="Question type"><option value="">All types</option>{% for code,label in kinds %}<option value="{{ code }}" {% if kind == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <select name="owner" aria-label="Responsibility"><option value="">Everyone</option><option value="me" {% if owner == 'me' %}selected{% endif %}>Mine &amp; covering</option></select>
+  <button class="btn">Apply</button><a class="link" href="{% url 'exceptions' %}">Clear</a><span class="spacer"></span><small>{{ page.paginator.count }} records</small>
+</form>
+{% if page %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Prioritised exceptions"><table>
+<thead><tr><th>Reference</th><th>Question</th><th class="num">Amount</th><th>Owner</th><th>Next action</th><th>Cutoff IST</th><th>Priority</th></tr></thead>
+<tbody>{% for i in page %}<tr data-row>
+<td><a href="{% url 'exception' i.id %}" class="row-link">{{ i.reference }}</a><small>{{ i.payer.display }}</small></td>
+<td>{{ i.get_kind_display }}<small>{{ i.get_state_display }}</small></td><td class="num">{{ i.amount|inr }}</td>
+<td>{{ i.owner.name }}<small>Cover · {{ i.deputy.name }}</small></td>
+<td>{{ i.next_action }}{% if i.state != 'resolved' %}<small>{{ i.next_date|date:"d M Y" }}</small>{% endif %}</td>
+<td>{% if i.due %}{{ i.due|date:"d M Y" }}<small>{{ i.due|date:"H:i" }}</small>{% elif i.needs_rule and i.state != 'resolved' %}Unverified{% else %}—{% endif %}</td>
+<td><span class="badge {{ i.tone }}"><i></i>{{ i.urgency }}</span></td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading='No questions in this view' detail='Check the filters and make sure all source records are covered.' %}{% endif %}
+{% include 'includes/pagination.html' %}</section>
+<p class="visually-soft">Several questions can refer to the same amount. Never sum these amounts as a receivable. A follow-up date is an internal reminder. Contractual cutoffs require separate evidence.</p>
+{% endblock %}

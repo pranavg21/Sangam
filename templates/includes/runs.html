@@ -1,0 +1,15 @@
+{% if records %}<div class="table-scroll" tabindex="0" role="region" aria-label="Settlement runs">
+<table class="clickable settlements">
+<thead><tr><th scope="col">Payer</th><th scope="col">Advice ID</th><th scope="col">Received</th><th scope="col" class="num">Net advised</th><th scope="col" class="num">Matched cash</th><th scope="col">Status</th><th scope="col"><span class="sr">Open</span></th></tr></thead>
+<tbody>
+{% for r in records %}
+<tr data-row>
+  <td>{% include 'includes/payer_name.html' with obj=r.payer %}</td>
+  <td><a href="{% url 'run' r.id %}" class="row-link">{{ r.ref }}</a></td>
+  <td class="secondary">{{ r.received|date:"d M Y" }}</td>
+  <td class="num">{{ r.net_control|inr }}</td><td class="num">{{ r.received_cash|inr }}</td>
+  <td><span class="badge {{ r.tone }}"><i></i>{{ r.get_status_display }}</span></td>
+  <td class="go">{% icon "chevron-right" 16 %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>{% else %}{% include "includes/callout.html" with heading="No settlements in this view" %}{% endif %}

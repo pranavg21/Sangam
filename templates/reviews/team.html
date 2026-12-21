@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block main %}
+<div class="page-head"><div><h1>Team &amp; access</h1><p>{{ site.name }} · {{ site.city }} · Site-specific permissions</p></div></div>
+{% if demo %}<div class="notice">{% icon 'users' %}Use the profile menu to switch roles in this fictional workspace. Each account has its own permissions.</div>{% endif %}
+<section class="panel">
+<div class="panel-head"><h2>Hospital members</h2><small>{{ members|length }} assignment{{ members|length|pluralize }}</small></div>
+<div class="table-scroll" role="region" aria-label="Team members" tabindex="0"><table><thead><tr><th>Team member</th><th>Role</th><th>Access</th><th>Expires IST</th><th>State</th>{% if finance %}<th><span class="sr">View</span></th>{% endif %}</tr></thead>
+<tbody>{% for person in members %}<tr {% if finance %}data-row{% endif %}>
+<td>{% if finance %}<a class="row-link" href="{% url 'member' person.id %}">{{ person.name }}</a>{% else %}{{ person.name }}{% endif %}{% if actor.id == person.id %} <small>Your account</small>{% endif %}</td>
+<td>{{ person.get_role_display }}</td><td>{% if person.valid_until %}Temporary{% else %}Regular{% endif %}</td>
+<td>{{ person.valid_until|date:"d M Y, H:i"|default:"—" }}</td><td>{% if not person.active or not person.user.is_active %}<span class="badge muted">Inactive</span>{% elif person.valid_until and person.valid_until <= now %}<span class="badge amber">Expired</span>{% else %}<span class="badge green"><i></i>Active</span>{% endif %}</td>
+{% if finance %}<td class="go">{% icon "chevron-right" 16 %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div></section>
+<section class="panel padded stack"><h2>How access works</h2><dl class="facts"><dt>Billing lead</dt><dd>Advice, payer terms and assigned reviews</dd><dt>Accountant</dt><dd>Bank entries, allocation and assigned reviews</dd><dt>Finance lead</dt><dd>Operations, controls, independent decisions and exports</dd><dt>Read only</dt><dd>View workspace records</dd></dl>
+<p class="visually-soft">Contact the hospital administrator for a new invitation, lost passkey or immediate suspension. Access changes need a separate finance reviewer.</p></section>{% endblock %}

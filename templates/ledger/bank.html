@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block main %}
+<div class="page-head"><h1>Bank matching</h1><div class="actions">
+{% include 'includes/payer.html' %}{% include 'includes/date.html' %}
+{% if accounts and writable %}<a class="btn primary" href="{% url 'bank-intake' %}">{% icon 'plus' %}Add bank entries</a>{% endif %}
+</div></div>
+<section class="panel stats three" aria-label="Bank totals for filtered entries">
+<div><small>{% if match == 'void' %}Void amounts{% else %}Net posted{% endif %}</small><strong>{{ gross|inr }}</strong></div>
+<div><small>Allocated</small><strong>{{ applied|inr }}</strong></div><div><small>Absolute unallocated</small><strong>{{ remaining|inr }}</strong></div>
+</section>
+<section class="panel">
+<nav class="tabs" aria-label="Matching status">
+  <a {% if not match %}class="active"{% endif %} href="{% params match='' page='' %}">All entries</a>
+  <a {% if match == "open" %}class="active"{% endif %} href="{% params match='open' page='' %}">Needs matching</a>
+  <a {% if match == "matched" %}class="active"{% endif %} href="{% params match='matched' page='' %}">Matched</a>
+  <a {% if match == "partial" %}class="active"{% endif %} href="{% params match='partial' page='' %}">Partial</a>
+  <a {% if match == "unmatched" %}class="active"{% endif %} href="{% params match='unmatched' page='' %}">Unmatched</a>
+  <a {% if match == "void" %}class="active"{% endif %} href="{% params match='void' page='' %}">Voided</a>
+</nav>
+<form class="toolbar" method="get" role="search">{% include "includes/filter_values.html" %}
+<input type="hidden" name="match" value="{{ match }}">{% include 'includes/search.html' with label="Payer, bank token or advice reference" %}
+<button class="btn">Search</button><a class="link" href="{% url 'bank' %}">Clear</a><span class="spacer"></span><small>{{ site.account }} · {{ page.paginator.count }} entr{{ page.paginator.count|pluralize:"y,ies" }}</small></form>
+{% if records %}<div class="table-scroll" tabindex="0" role="region" aria-label="Bank entries">
+<table><thead><tr><th>Bank entry</th><th>Payer</th><th>Reference</th><th class="num">Amount</th><th class="num">Allocated</th><th class="num">Remaining</th><th>Status</th><th><span class="sr">View</span></th></tr></thead>
+<tbody>{% for c in records %}
+<tr data-row>
+<td><a class="row-link" href="{% url 'credit' c.pk %}">{{ c.token }}</a><small>{{ c.posted|date:"d M Y" }}</small></td>
+<td>{% include 'includes/payer_name.html' with obj=c.payer %}</td><td>{{ c.reference|default:"—" }}</td><td class="num">{{ c.amount|inr }}</td>
+<td class="num">{{ c.applied|inr }}</td><td class="num">{{ c.remaining|inr }}</td><td><span class="badge {{ c.tone }}"><i></i>{{ c.match }}</span></td><td class="go">{% icon 'chevron-right' 16 %}</td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading='No bank entries in this view' %}{% endif %}
+{% include 'includes/pagination.html' %}</section>
+<p class="visually-soft">Open a bank entry to confirm a match or request a reversal. Amounts retain their sign. A debit cannot pay a positive advice line.</p>
+{% endblock %}

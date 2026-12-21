@@ -1,0 +1,6 @@
+{% extends 'shell.html' %}{% load static %}{% block body %}
+<main class="center"><div class="panel auth-panel stack">
+<a href="/" class="brand"><img src="{% static 'mark.svg' %}" alt="" width="34" height="34">Sangam</a>
+<span class="eyebrow">{{ status }} · {{ request.trace_id|excerpt }}</span><h1>{{ title }}</h1><p>{{ detail }}</p>
+<div class="actions"><a href="/" class="btn primary">Go to overview</a><button data-back type="button" class="btn">Go back</button></div>
+</div></main>{% endblock %}

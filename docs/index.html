@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Match two fictional bank deposits to one hospital settlement. Discover why a balanced bank total can still leave work for billing.">
+  <title>Sangam · Hospital settlement walkthrough</title>
+  <link rel="icon" type="image/svg+xml" href="images/mark.svg">
+  <link rel="preload" href="images/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tour.css">
+  <script src="tour.js" defer></script>
+</head>
+<body>
+  <header>
+    <nav class="shell" aria-label="Project">
+      <a href="./" class="brand"><img src="images/mark.svg" width="34" height="34" alt="">Sangam</a>
+      <span class="tag">Fictional case</span>
+      <a class="source" href="https://github.com/pranavg21/Sangam">View on GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div><p class="eyebrow">Private insurance &nbsp; / &nbsp; Lotus Hospital</p>
+        <h1>Can you account for ₹42,500?</h1>
+        <p>The payer lists two claims on one advice. Match each deposit and see what still needs attention.</p>
+      </div>
+      <button id="reset" type="button" disabled>Start over</button>
+    </div>
+    <noscript><p>Enable JavaScript to try matching, or <a href="images/settlement.png">view the completed example</a>.</p></noscript>
+    <section class="summary" aria-label="Cash position">
+      <div><p>Net advised</p><strong>₹42,500</strong></div>
+      <div><p>Matched cash</p><strong id="matched">₹0</strong></div>
+      <div><p>Unmatched cash</p><strong id="open">₹42,500</strong></div>
+      <div class="meter"><label for="progress">Deposit progress <b id="count">0 of 2</b></label>
+        <progress id="progress" max="42500" value="0">0 of 42500</progress></div>
+    </section>
+    <div class="workspace">
+      <section class="panel deposits">
+        <h2>Bank deposits</h2>
+        <p>Choose either deposit to apply its documented split. Choose it again to undo.</p>
+        <button type="button" class="deposit" aria-pressed="false" id="deposit-a">
+          <span class="check" aria-hidden="true"></span><span><b>TXN-2048A</b><small>₹25,000 to line 01</small></span>
+          <strong>₹25,000</strong>
+        </button>
+        <button type="button" class="deposit" aria-pressed="false" id="deposit-b">
+          <span class="check" aria-hidden="true"></span><span><b>TXN-2048B</b><small>₹2,000 to line 01<br>₹15,500 to line 02</small></span>
+          <strong>₹17,500</strong>
+        </button>
+        <div class="tip">This example runs in your browser. Refreshing clears your choices.</div>
+      </section>
+      <section class="panel lines">
+        <div class="heading"><h2>Advice ADV-2048</h2><span>Prism Health · PRM</span></div>
+        <p>₹48,000 allowed, less ₹4,800 withheld and a ₹700 prior offset.</p>
+        <table aria-label="Cash matched to each advice line">
+          <thead><tr><th scope="col">Line</th><th scope="col">Net</th><th scope="col">Matched</th><th scope="col">Open</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">01 <small>CLM-20481</small></th><td>₹27,000</td><td id="a-paid">₹0</td><td id="a-open">₹27,000</td></tr>
+            <tr><th scope="row">02 <small>CLM-20482</small></th><td>₹15,500</td><td id="b-paid">₹0</td><td id="b-open">₹15,500</td></tr>
+          </tbody>
+        </table>
+        <div class="result" role="status" aria-atomic="true">
+          <strong id="result-title">Two deposits to match</strong>
+          <p id="result-text">The first deposit covers part of line 01. The second contributes to both lines.</p>
+        </div>
+      </section>
+    </div>
+    <details class="panel" id="review">
+      <summary>Why does billing still have a ₹2,000 question?</summary>
+      <div class="detail">
+        <div><h3>Check the payer share</h3><p>On line 01, billing expected ₹32,000. The payer allowed ₹30,000. The ₹2,000 gap needs a tariff review before anyone counts a recovery.</p></div>
+        <div><h3>Assign the follow-up</h3><p>Keep the evidence, owner, deputy and next action with the question. Review the withholding and prior offset separately. A second finance lead can sign a close with open items.</p></div>
+      </div>
+    </details>
+    <section class="application">
+      <div><p class="eyebrow">The full application</p>
+        <h2>From one advice to a daily handoff</h2>
+        <p>Import controlled CSV files, correct allocations with reversals and hand unresolved items to named colleagues. The local demo includes this case and a second example to enter yourself.</p>
+        <a class="primary" href="https://github.com/pranavg21/Sangam#run-locally">Run the local demo <span aria-hidden="true">→</span></a>
+        <a class="screen" href="images/settlement.png">See the completed settlement</a>
+      </div>
+      <a href="images/overview.png"><img loading="lazy" width="1440" height="990" src="images/overview.png" alt="Open the full-size Sangam overview with fictional settlement totals, cash matching and recent advice."></a>
+    </section>
+  </main>
+  <footer class="shell"><span>Fictional data only. This walkthrough cannot record or approve payments.</span><a href="https://github.com/pranavg21/Sangam/blob/main/docs/VERIFICATION.md">Verification and limits</a></footer>
+</body>
+</html>

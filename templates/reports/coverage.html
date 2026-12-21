@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% block main %}
+<div class="crumbs"><a href="{% url 'reports' %}">Reports</a>{% icon 'chevron-right' 14 %} Source controls</div>
+<div class="page-head"><h1>Source coverage</h1>{% include 'includes/payer.html' %}</div>
+<div class="split equal">
+{% if accounts and writable %}
+<form class="panel padded stack" action="{% url 'check' %}" method="post" autocomplete="off">{% csrf_token %}{% operation %}
+  <h2>Verify source totals</h2>
+  <p class="visually-soft">Use independent counts and net totals from both original sources. Enter zero for a confirmed quiet period. Include all advice and linked posting dates needed for the close.</p>
+  <label>Payer<select name="payer" required><option value="">Choose payer</option>{% for p in payers %}<option value="{{ p.id }}" {% if p.id == active_payer.id %}selected{% endif %}>{{ p.display }}</option>{% endfor %}</select></label>
+  <div class="fields"><label>Period start<input type="date" required name="start" value="{{ start|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+  <label>Period end<input type="date" required name="end" value="{{ end|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+  <label>Advice line count<input name="line_count" type="number" min="0" max="99999" required></label>
+  <label>Net advised (₹)<input name="advice_total" inputmode="decimal" required maxlength="15"></label>
+  <label>Bank entry count<input name="credit_count" type="number" min="0" max="99999" required></label>
+  <label>Bank net (₹)<input name="cash_total" inputmode="decimal" required maxlength="15"></label>
+  {% include 'includes/proof.html' with label="Check evidence" example="CHK-1001" %}</div>
+  <button class="btn primary">{% icon 'clipboard-check' 16 %}Verify and record</button>
+</form>{% endif %}
+<div class="stack">
+  <section class="panel"><div class="panel-head"><h2>Latest covered period</h2></div>
+  {% for s in states %}<a href="?payer={{ s.payer.pk }}" class="row"><span><strong>{{ s.payer.display }}</strong><small>{% if s.item %}{{ s.item.start|date:"d M Y" }} – {{ s.item.end|date:"d M Y" }}{% else %}No source confirmation{% endif %}</small></span><span class="badge {% if s.ok %}green{% else %}amber{% endif %}">{{ s.state }}</span></a>{% endfor %}
+  </section>
+  <section class="panel padded stack prose"><h2>How to check</h2>
+  <p>Use advice receipt dates and bank posting dates. Include the start and end days in India time. Each check can cover up to 93 days.</p>
+  <p>A new or voided record inside a previously checked period requires a fresh check. “Current” means a matching period ends today. It cannot prove that an omitted source is absent.</p>
+  <p>Verify full signed totals, including debit amounts. A mismatch blocks confirmation and leaves the earlier evidence intact.</p>
+  </section>
+</div></div>
+<section class="panel">
+<div class="panel-head"><h2>Recorded controls</h2></div>
+{% if page %}<div class="table-scroll" tabindex="0" role="region" aria-label="Source checks">
+<table><thead><tr><th>Payer</th><th>Coverage</th><th class="num">Net advised</th><th class="num">Bank net</th><th>Evidence</th><th>Checked by</th></tr></thead>
+<tbody>{% for v in page %}<tr><td>{{ v.payer.display }}</td><td>{{ v.start|date:"d M Y" }} – {{ v.end|date:"d M Y" }}</td>
+<td class="num">{{ v.advice_total|inr }}<small>{{ v.line_count }} lines</small></td><td class="num">{{ v.cash_total|inr }}<small>{{ v.credit_count }} entries</small></td>
+<td>{{ v.evidence }}</td><td>{{ v.verifier.name }}<small>{{ v.created|date:"d M Y, H:i" }}</small></td></tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading="No checks recorded" %}{% endif %}
+{% include "includes/pagination.html" %}</section>
+{% endblock %}

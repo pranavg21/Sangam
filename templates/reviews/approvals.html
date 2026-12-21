@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block main %}
+<div class="page-head"><div><h1>Approvals</h1><p>Decisions require a finance lead independent of the request.</p></div></div>
+<section class="panel">
+<nav class="tabs" aria-label="Review status">{% for value in states %}<a {% if value == state %}class="active"{% endif %} href="{% params state=value page='' %}">{{ value|capfirst }}</a>{% endfor %}</nav>
+<form class="toolbar" method="get"><input type="hidden" name="state" value="{{ state }}">
+<select name="kind" aria-label="Request type"><option value="">All request types</option>{% for value,label in kinds %}{% if value != "access" or finance %}<option value="{{ value }}" {% if value == kind %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select><button class="btn">Filter</button><a class="link" href="{% url 'approvals' %}">Reset</a><span class="spacer"></span><small>{{ page.paginator.count }} request{{ page.paginator.count|pluralize }}</small></form>
+{% if page %}<div class="table-scroll" role="region" aria-label="Approval requests" tabindex="0"><table>
+<thead><tr><th>Request</th><th>Reference</th><th>Requested by</th><th>Submitted</th><th>Reviewer</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead>
+<tbody>{% for a in page %}<tr data-row><td><a class="row-link" href="{% url 'approval' a.pk %}">{{ a.get_kind_display }}</a></td><td>{{ a.label }}</td><td>{{ a.maker.name }}</td><td>{{ a.created|date:"d M Y, H:i" }}</td><td>{{ a.reviewer.name|default:"—" }}</td>
+<td>{% include 'includes/state.html' with state=a.state %}</td><td class="go">{% icon 'chevron-right' 16 %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading="No reviews in this view" %}{% endif %}
+{% include 'includes/pagination.html' %}</section>{% endblock %}

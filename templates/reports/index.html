@@ -1,0 +1,66 @@
+{% extends 'base.html' %}{% block main %}
+<div class="page-head"><h1>Reports</h1><div class="actions">{% include "includes/payer.html" %}{% include "includes/date.html" %}<a class="btn primary" href="{% url 'coverage' %}">{% icon 'clipboard-check' 16 %}Source coverage</a></div></div>
+<section class="panel stats four">
+<div><small>Net advised</small><strong>{{ total.advised|inr }}</strong><small>{{ total.lines }} advice line{{ total.lines|pluralize }}</small></div>
+<div><small>Matched to advice</small><strong>{{ matched|inr }}</strong><small>{{ outstanding|inr }} outstanding</small></div>
+<div><small>Bank receipts</small><strong>{{ total.cash|inr }}</strong><small>{{ total.entries }} bank entr{{ total.entries|pluralize:"y,ies" }}</small></div>
+<div><small>Absolute unallocated</small><strong>{{ unallocated|inr }}</strong><small>On posted bank entries</small></div>
+</section>
+<div class="split equal">
+<section class="panel padded stack">
+  <h2>Statement of settlement</h2>
+  <dl class="facts"><dt>Gross allowed</dt><dd>{{ total.allowed|inr }}</dd>
+  <dt>Withholding</dt><dd>{{ total.tax|inr }}</dd>
+  <dt>Signed adjustments</dt><dd>{{ total.adjustment|inr }}</dd>
+  <dt class="total">Net advised</dt><dd class="total">{{ total.advised|inr }}</dd>
+  <dt>Allowance shortfalls</dt><dd>{{ short|inr }}</dd><dt>Unverified expectations</dt><dd>{{ unknown }}</dd></dl>
+  <p class="visually-soft">Shortfalls are positive differences for initial cases, including later supplements to date. They do not establish a recovery. Cash and bank questions are measured separately.</p>
+</section>
+<section class="panel padded stack">
+  <h2>Download records</h2>
+  <p class="visually-soft">{{ start|date:'d M Y' }} – {{ end|date:'d M Y' }} · {{ active_payer.display|default:"All payers" }}</p>
+  {% if finance and fresh %}
+    <div class="stack tight">
+    {% include 'reports/export.html' with kind='advice' label='Advice lines' %}
+    {% include 'reports/export.html' with kind='cash' label='Bank entries' %}
+    {% include 'reports/export.html' with kind='allocations' label='Allocation history' %}
+    </div>
+    <p class="visually-soft">Advice lines and allocation history use advice receipt dates. Bank entries use posting dates. History includes original and reversing entries even after a void. The other two files show active sources. Every export records your name and export ID.</p>
+  {% elif finance %}<p>Confirm your identity to download a report.</p>{% include 'includes/reauth.html' %}
+  {% else %}<p>Ask a finance lead for a named export.</p>{% endif %}
+</section>
+</div>
+<section class="panel"><div class="panel-head"><h2>Signed closes</h2><small>Filtered by advice receipt date</small></div>
+{% if page %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Close snapshots"><table><thead><tr><th>Advice</th><th>Signed</th><th>Reviewer</th><th class="num">Cash matched</th><th>At sign-off</th><th>Digest</th>{% if finance %}<th>Download</th>{% endif %}</tr></thead>
+<tbody>{% for close in page %}<tr data-row><td><a class="row-link" href="{% url 'approval' close.approval_id %}">{{ close.run.ref }}</a><small>{{ close.run.payer.display }}</small></td>
+<td>{{ close.created|date:'d M Y, H:i' }}</td><td>{{ close.approval.reviewer.name }}</td><td class="num">{{ close.snapshot.cash|inr }}</td>
+<td>{% if close.snapshot.exceptions %}<span class="badge amber">{{ close.snapshot.exceptions|length }} open</span>{% else %}<span class="badge green">No exceptions</span>{% endif %}</td>
+<td class="hash">{{ close.digest|excerpt }}</td>{% if finance %}<td>{% include 'includes/pdf.html' %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading="No signed closes" %}{% endif %}
+{% include "includes/pagination.html" %}</section>
+<section class="panel" id="handoff">
+  <div class="panel-head"><h2>Daily handoff · {{ queue_count|grouping }} open</h2>
+    {% if finance and fresh %}{% include 'reports/export.html' with kind='actions' label='Open actions' %}{% elif finance %}{% include 'includes/reauth.html' %}{% endif %}
+  </div>
+  <div class="padded"><p class="visually-soft">This is the entire current site queue, regardless of report filters. Check weekends and holidays against contract terms. Keep the approved local continuity copy with the duty team.</p>
+  {% if queue_count > 10000 %}<p>Open actions downloads a ZIP with numbered CSV parts of up to 10,000 rows. Check the count and file hashes in manifest.json before acknowledging the handoff.</p>{% endif %}</div>
+  {% if queue %}<div class="table-scroll" tabindex="0" role="region" aria-label="Handoff actions"><table>
+  <thead><tr><th>Reference</th><th>Question</th><th>Owner / Deputy</th><th>Action</th><th>Next review</th><th>Cutoff IST</th><th>Priority</th></tr></thead>
+  <tbody>{% for i in queue %}<tr data-row><td><a class="row-link" href="{% url 'exception' i.pk %}">{{ i.reference }}</a><small>{{ i.payer.code }}{% if i.line_id %} · {{ i.line.run.ref }} / {{ i.line.token }}{% endif %}</small></td><td>{{ i.get_kind_display }}</td><td>{{ i.owner.name }}<small>{{ i.deputy.name }}</small></td><td>{{ i.next_action }}</td><td>{{ i.next_date|date:'d M Y' }}</td><td>{{ i.due|date:"d M, H:i"|default:"—" }}</td><td><span class="badge {{ i.tone }}">{{ i.urgency }}</span></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if queue.paginator.num_pages > 1 %}<nav class="pagination" aria-label="Handoff pages">
+  <span>{{ queue.start_index }}–{{ queue.end_index }} of {{ queue.paginator.count|grouping }}</span><span class="spacer"></span>
+  {% if queue.has_previous %}<a href="{% params handoff_page=queue.previous_page_number %}" class="btn tiny">{% icon 'chevron-left' 14 %} Previous</a>{% endif %}
+  <span>{{ queue.number }} / {{ queue.paginator.num_pages }}</span>
+  {% if queue.has_next %}<a href="{% params handoff_page=queue.next_page_number %}" class="btn tiny">Next {% icon 'chevron-right' 14 %}</a>{% endif %}
+  </nav>{% endif %}
+  <div class="padded stack divided">
+  {% if handoff %}<p class="visually-soft">Last acknowledged by {{ handoff.actor.name }} · {{ handoff.created|date:"d M Y, H:i" }} IST</p>{% endif %}
+  {% if acknowledged %}<div class="notice good">{% icon 'check-check' %}The current action list has been acknowledged today.</div>
+  {% elif finance and writable %}<form method="post" class="stack" action="{% url 'handoff' %}">{% csrf_token %}{% operation %}
+  <input type="hidden" name="signature" value="{{ signature }}"><label class="check"><input name="checked" value="yes" type="checkbox" required>I verified today's owners, cover, urgent dates and local continuity copy.</label>
+  <button class="btn primary">Acknowledge handoff</button></form>
+  {% else %}<p class="visually-soft">Awaiting finance acknowledgement.</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

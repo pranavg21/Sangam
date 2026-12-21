@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block main %}<h1>Search records</h1>
+<section class="panel">
+<form method="get" class="toolbar" role="search">{% include 'includes/search.html' with label="Payer, advice, case or transfer token" %}<button class="btn primary">Search</button><small>Only {{ site.name }} · Up to 20 per type</small></form>
+{% if q %}
+{% if results or lines or bank_results %}
+{% for r in results %}<a href="{% url 'run' r.pk %}" class="row"><span><strong>{{ r.ref }}</strong><small>Settlement · {{ r.payer.display }} · {{ r.received|date:"d M Y" }}</small></span><span>{{ r.net_control|inr }} {% icon 'chevron-right' 16 %}</span></a>{% endfor %}
+{% for l in lines %}<a href="{% url 'line' l.pk %}" class="row"><span><strong>{{ l.claim.token }}</strong><small>{{ l.run.payer.display }} · {{ l.run.ref }} / {{ l.token }}</small></span><span>{{ l.net|inr }} {% icon 'chevron-right' 16 %}</span></a>{% endfor %}
+{% for c in bank_results %}<a href="{% url 'credit' c.pk %}" class="row"><span><strong>{{ c.token }}</strong><small>Bank entry · {{ c.payer.display }} · {{ c.reference }}</small></span><span>{{ c.amount|inr }} {% icon 'chevron-right' 16 %}</span></a>{% endfor %}
+{% else %}{% include 'includes/callout.html' with heading='No records found' detail='Check the hospital name and token.' %}{% endif %}
+{% else %}{% include 'includes/callout.html' with heading='Find a settlement, case or transfer' detail='Search using only approved tokens and payer names.' icon_name='search' %}{% endif %}
+</section>{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "shell.html" %}{% load static %}
+{% block body %}
+<a class="skip" href="#main">Skip to content</a>
+<aside class="rail" id="rail" aria-label="Main navigation">
+  <div class="brand-line"><a href="{% url 'overview' %}" class="brand"><img src="{% static 'mark.svg' %}" alt="" width="34" height="34">Sangam</a>
+    <button type="button" class="icon mobile" data-close-nav aria-label="Close navigation">{% icon 'x' 21 %}</button>
+  </div>
+  <nav aria-label="Main">
+    <p class="group-name">Menu</p>
+    <a href="{% url 'overview' %}" {% if section == 'overview' %}aria-current="page"{% endif %}>{% icon "layout-dashboard" 19 %}Overview</a>
+    <a href="{% url 'settlements' %}" {% if section == 'settlements' %}aria-current="page"{% endif %}>{% icon "layers" 19 %}Settlements</a>
+    <a href="{% url 'bank' %}" {% if section == 'bank' %}aria-current="page"{% endif %}>{% icon "arrow-left-right" 19 %}Bank matching</a>
+    <a href="{% url 'exceptions' %}" {% if section == 'exceptions' %}aria-current="page"{% endif %}>{% icon "circle-alert" 19 %}Exceptions{% if open_count %}<span class="counter warn">{{ open_count }}</span>{% endif %}</a>
+    <a href="{% url 'approvals' %}" {% if section == 'approvals' %}aria-current="page"{% endif %}>{% icon "circle-check-big" 19 %}Approvals{% if pending_count %}<span class="counter">{{ pending_count }}</span>{% endif %}</a>
+    <a href="{% url 'reports' %}" {% if section == 'reports' %}aria-current="page"{% endif %}>{% icon "chart-column" 19 %}Reports</a>
+    <p class="group-name divided">Workspace</p>
+    <a href="{% url 'rules' %}" {% if section == 'rules' %}aria-current="page"{% endif %}>{% icon "book-open" 19 %}Payer rules</a>
+    <a href="{% url 'team' %}" {% if section == 'team' %}aria-current="page"{% endif %}>{% icon "users" 19 %}Team &amp; access</a>
+    <a href="{% url 'activity' %}" {% if section == 'activity' %}aria-current="page"{% endif %}>{% icon "history" 19 %}Activity log</a>
+  </nav>
+  <div class="rail-end">
+    <a href="{% url 'guide' %}" {% if section == 'guide' %}aria-current="page"{% endif %}>{% icon "circle-help" 19 %}Help &amp; guide</a>
+    {% if demo %}<a class="demo-label" href="{% url 'guide' %}"><span class="dot"></span>Demo workspace<span class="spacer"></span>{% icon "chevron-right" 14 %}</a>{% endif %}
+  </div>
+</aside>
+<button type="button" class="curtain" aria-label="Close sidebar" data-close-nav></button>
+<div class="main-col">
+  <header class="topbar">
+    <button type="button" class="icon mobile" aria-label="Open navigation" aria-controls="rail" aria-expanded="false" data-open-nav>{% icon "menu" 22 %}</button>
+    <details class="popover site-picker">
+      <summary><span class="hospital">{% icon "hospital" 19 %}</span><strong>{{ site.name }}</strong><span class="city">{{ site.city }}</span>{% icon "chevron-down" 15 %}</summary>
+      <div class="pop left"><span class="pop-title">Select hospital</span>
+      {% for option in sites %}
+      <form method="post" action="{% url 'switch' %}">{% csrf_token %}{% operation %}
+        <button name="member" value="{{ option.id }}" {% if option.id == actor.id %}disabled{% endif %} class="pop-link">
+        <span>{{ option.site.name }}<small>{{ option.site.city }} · {{ option.get_role_display }}</small></span>
+        {% if option.id == actor.id %}{% icon "check" %}{% endif %}</button>
+      </form>
+      {% endfor %}</div>
+    </details>
+    <span class="spacer"></span>
+    <form aria-label="All records" class="searchbar" action="{% url 'search' %}" role="search">{% icon 'search' 17 %}
+      <input id="global-search" name="q" autocomplete="off" placeholder="Search records..." aria-label="Search all records" maxlength="40" value="{% if section == 'search' %}{{ q }}{% endif %}">
+      <kbd data-shortcut>⌘ K</kbd>
+    </form>
+    <a class="icon mobile" href="{% url 'search' %}" aria-label="Search">{% icon 'search' 20 %}</a>
+    <details class="popover alert-menu">
+      <summary class="icon" aria-label="Notifications">{% icon "bell" 20 %}{% if pending_count or open_count %}<i class="notify"></i>{% endif %}</summary>
+      <div class="pop"><span class="pop-title">Current work</span>
+        <a class="pop-link" href="{% url 'exceptions' %}"><span>{{ open_count }} open exception{{ open_count|pluralize }}<small>Review dates and owners</small></span>{% icon 'chevron-right' 16 %}</a>
+        <a class="pop-link" href="{% url 'approvals' %}"><span>{{ pending_count }} pending approval{{ pending_count|pluralize }}<small>Check the evidence</small></span>{% icon 'chevron-right' 16 %}</a>
+        <a class="pop-link" href="{% url 'coverage' %}">Source coverage{% icon 'chevron-right' 16 %}</a>
+      </div>
+    </details>
+    <span class="divider"></span>
+    <details class="popover profile">
+      <summary><span class="avatar" aria-hidden="true">{{ actor.initials }}</span><span class="sr">{{ actor.name }} · {{ actor.get_role_display }} · Account menu</span><span class="identity" aria-hidden="true">{{ actor.name }}<small>{{ actor.get_role_display }}</small></span>{% icon "chevron-down" 15 %}</summary>
+      <div class="pop">
+        {% if demo %}<span class="pop-title">Try a demo role</span>
+        {% for option in demo_users %}<form method="post" action="{% url 'switch' %}">{% csrf_token %}{% operation %}<input type="hidden" name="back" value="{{ request.path }}">
+          <button class="pop-link" name="member" value="{{ option.pk }}" {% if option.id == actor.id %}disabled{% endif %}>
+            <span>{{ option.name }}<small>{{ option.get_role_display }}</small></span>{% if option.id == actor.id %}{% icon 'check' 17 %}{% endif %}</button>
+        </form>{% endfor %}{% else %}
+          <span class="pop-title">{{ actor.name }}</span>
+          <a class="pop-link" href="{% url 'reauth' %}?back={{ request.path|urlencode }}">Verify identity{% icon 'fingerprint' %}</a>
+        {% endif %}
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="pop-link divided">Sign out{% icon 'log-out' 17 %}</button></form>
+      </div>
+    </details>
+  </header>
+  <main id="main" tabindex="-1">
+    {% if site.frozen %}<div class="notice danger" role="alert">{% icon 'lock' %}Changes are paused. Finance must complete an integrity review before posting.</div>{% endif %}
+    {% for message in messages %}<div class="notice {{ message.tags }}" role="status">{% icon 'circle-check' %}<span>{{ message }}</span><button class="icon" aria-label="Dismiss" data-dismiss type="button">{% icon 'x' 16 %}</button></div>{% endfor %}
+    {% block main %}{% endblock %}
+    <footer>All amounts in INR · Times in IST{% if demo %} · Fictional records only{% endif %}</footer>
+  </main>
+</div>
+{% endblock %}

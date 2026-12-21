@@ -1,0 +1,9 @@
+<details class="disclosure">
+  <summary>{{ action }} {% icon 'chevron-down' 17 %}</summary>
+  <form class="stack tight" method="post" action="{% url 'change' type obj.id %}">{% csrf_token %}{% operation %}
+    <input type="hidden" name="version" value="{{ obj.version }}">
+    <p class="visually-soft">{{ hint|default:"A different finance lead must confirm this request." }}</p>
+    {% include 'includes/proof.html' %}
+    <button class="btn{% if danger %} red{% endif %}">Request approval</button>
+  </form>
+</details>

@@ -1,0 +1,55 @@
+# Architecture and safety case
+
+## Where the trust starts
+
+Hospital staff retain source statements, tariff schedules, submission acknowledgements and all patient mappings inside their approved environment. A future authorised operator could type or upload allowlisted, tokenised values over HTTPS. This release is limited to fictional data. Re-linkable tokens, health-related financial facts, user identities and exports must be treated as sensitive even without names.
+
+A browser talks to one Django application. The proposed Mumbai deployment terminates TLS at an allowlisted load balancer behind a regional web application firewall. Target traffic inside the private network is HTTP on port 3000. PostgreSQL connections use TLS with certificate and hostname verification. If the buyer requires end-to-end encryption on the internal target hop, change and test that integration before activation. No public database listener, customer object-storage inbox, raw attachment store, tracing vendor, remote CDN, third-party pixel, OCR, model service or outbound payer connection is required.
+
+## One deployable service
+
+The central decision is whether a particular transfer and a payer line agree at an instant in time. One transactional database lets the application commit an allocation, updated balances, review items, decision state, audit events and retry receipt together. There is no broker or distributed commit. The trade-off is serialised writes within a site and shared capacity across sites. A slow close can delay another action. Validate latency and failure behaviour again on the proposed hardware before offering service levels.
+
+| Responsibility | Source of truth and entry points |
+|---|---|
+| Identity | Django user, membership, credential and enrolment records. Authentication ceremonies in desk/views/auth.py. Scoped session binding and middleware in desk/middleware.py. |
+| Intake | desk/intake.py and desk/services/intake.py bound upload size, validate a strict schema, sign a short preview, and recheck target ownership and source uniqueness. |
+| Ledger | desk/services/ledger.py owns postings, expectations, credit allocation and source controls. PostgreSQL constraints and triggers in desk/migrations guard arithmetic and linked facts. |
+| Reviews | desk/services/reviews.py owns assignment, contractual timing and urgency. desk/services/approval.py owns independent decisions and corrections. |
+| Read models | desk/queries.py and desk/views build constrained summaries. Reports read the same facts. desk/exports.py writes finance downloads and historical PDFs. |
+| Integrity | desk/services/assurance.py independently recomputes financial and audit invariants. The separate job freezes a failing site and can publish digest evidence. |
+| Offline administration | desk/management/commands/custody.py handles site setup, named invitations, emergency suspension, legal hold, retirement, return and erasure. |
+
+The server renders the HTML. Small local JavaScript modules handle form convenience, chart interaction, navigation and passkeys. This avoids a second API permission surface and client-side copies of a ledger. Review pages require network access. Use a hospital-owned continuity register during outages. Verified passkey support requires a compatible secure browser and authenticator.
+
+## Data and invariants
+
+1. A site belongs to an organisation. Each membership binds a staff identity to one site and role, with version, active state and optional expiry. Payers belong to the site. An expected share belongs to the site, payer and case token. Reuse the case for a supplement. Never count its expected share twice.
+2. A payment run carries the source count, gross, net, dates and fingerprint. Each line links to a case. Link signed adjustments to a specific earlier line. Corrections require review. An eligible void and a replacement preserve history.
+3. Bank credits have their own tokens and dates. Allocations connect credits and lines many-to-many. Sign, direction, payer, source state, reversal identity and both remaining balances are checked. An opposite movement reverses an eligible original exactly once. A closed run may reopen after a source change.
+4. Money uses signed integer paise. Input decimal strings have no floating-point conversion in the posting path. Negative amounts survive exports. Both open cash and unapplied cash can refer to the same event. The dashboard computes absolute outstanding balances. Trend chart ratios affect presentation only.
+5. Source coverage fingerprints the actual population by payer and period. A close captures the reviewed line and movement facts, the control reference and open actions. Multiple checks cover only their listed intervals. Open bank references are discovered independently of these dates. The decision checks the latest source version or digest. A stale request needs fresh review. Original approved snapshots survive later corrections. The opening reference of a payer query is distinct from its latest reply. PostgreSQL enforces a unique line and reference pair within the site. A legacy query with an unknown original blocks new queries on that line until custody verifies the reference.
+6. An exception has an owner and different deputy. Staff verify an effective agreement version and an evidenced trigger. Internal follow-up and contractual cutoff remain separate. Calculations use Asia/Kolkata and the approved calendar. A person remains accountable for holidays, ambiguous terms and external filing.
+7. Business commands have a unique operation token and payload fingerprint. An identical replay returns the original result. A changed payload under the same token is rejected. Confirm original records after any timeout. A signed import preview protects integrity for ten minutes. Its contents are readable in the user's browser.
+
+## Tenant and privilege boundaries
+
+- A scoped financial GET uses a read-only, repeatable-read transaction. The request authenticates before entering that snapshot. A concurrent commit cannot change the numbers partway through a response. Refresh to see later commits. This does not reserve balances between requests. Writes take the site lock under normal read-committed isolation, recheck membership, and validate the relevant versions or fingerprints. Passkey reauthentication has a separate route.
+- Financial records on 13 tables have enabled and forced PostgreSQL row-level security. A transaction-local site value limits reads and writes. Composite foreign keys bind local relationships to the same site. The web role must neither own the ledger nor have elevated bypass powers. A runtime check guards the run table. Verify the full grant and policy set at every release.
+- The application derives scope from an active membership, checks its version and rechecks on write. A transaction advisory lock serialises site writes. Row locks and database constraints backstop allocation limits. The configured transaction scope sets a three-second lock timeout and a 15-second statement timeout. An overloaded database can cause a retriable error. The command receipt resolves uncertain outcomes. CSV and PDF downloads render in a read-only snapshot and then acquire the site write lock for a fresh access check, quota check and audit. A revoked identity cannot release a prepared response. Large handoffs use bounded parts and may spill into private temporary storage. Disk exhaustion must be monitored.
+- The web and verification roles are independent. The administrative owner runs outside web requests. Identity, workspace lookup and authentication metadata are not covered by the financial policies. Any compromised role that can freely choose the session setting, a privileged database administrator or an attacker who controls the application can defeat this layer. Separate account administration, least privilege and adversarial testing remain essential.
+- Production defaults require an HTTPS origin, a strong application secret and a verified PostgreSQL connection. The managed path loads regional RDS trust bundles. A direct database URL must also use full verification. Demo mode deliberately enters a synthetic identity and supports role switching. Never attach demo or test mode to live infrastructure.
+- Passwords use Argon2. User-verified WebAuthn is required for enrolment and authentication. The site uses server-side sessions, an eight-hour maximum, a 15-minute inactivity limit and five-minute fresh verification for controlled actions. Revalidate physical devices and recovery procedures. A software authenticator test does not establish hardware compatibility or independent possession.
+- CSRF, same-origin assets, a restrictive content security policy, frame blocking, non-cacheable application pages and secure production cookies reduce browser exposure. Upstream proxies must set the trusted forwarding header and prevent direct traffic to the target. The HSTS preload flag stays off until domain ownership and subdomain consequences are reviewed.
+
+## Evidence and limits
+
+Audit events form a per-site SHA-256 chain. The scheduled verification role can export a site identifier, event count, head digest, versioned financial fingerprint, control counts, verification time and fault categories to the separate evidence account. Each written object is encrypted and retained for the approved duration. This can expose alteration relative to a previously trusted head. It does not prove source truth, prevent all rewriting by a privileged party before publication, establish a legal signature, or reconstruct missing rows by itself.
+
+Security telemetry records route, outcome, duration and random request ID. Business activity and login evidence are separate. Do not enable SQL parameter logging, body capture, replay analytics or unredacted proxy logs. The web service limits finance downloads and neutralises spreadsheet formula prefixes. Local files can still be copied after download. Use named recipients, controlled storage and an independent disposal register.
+
+## Privacy and release blockers
+
+Define the hospital's authority, processor terms, subprocessor and geography approvals, notices, purpose, data fields, lawful basis, retention by data class, incident responsibility and rights-handling obligations with qualified Indian counsel. Confirm relevant commencement dates, including changes after the original report, and payer contract restrictions. Successful controls do not confer legal compliance or a security certification.
+
+The release includes site-level retirement and erasure. It does not automate individual rights requests or legal decision-making. No customer should be onboarded until a request for individual correction, restriction or deletion can be handled lawfully across ledger, audit, backups, exports and mappings. Where immutability and deletion requirements conflict, resolve purpose, retention and authority before collection or evidence locking. Keep a register of restored exclusions so erased or restricted data never silently returns.

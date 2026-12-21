@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block main %}
+<div class="page-head"><div><h1>Activity log</h1><p>Site events in recording order · India time</p></div>
+{% if finance %}<a class="btn" href="{% url 'reports' %}">{% icon 'file-chart-column' 16 %}Reports</a>{% endif %}</div>
+<section class="panel">
+<form class="toolbar" role="search" method="get">{% include 'includes/search.html' with label="Event, team member or digest" %}
+<select aria-label="Event group" name="type"><option value="">All events</option>{% for value in groups %}<option value="{{ value }}" {% if group == value %}selected{% endif %}>{{ value|label }}</option>{% endfor %}</select>
+<button class="btn">Search</button><a class="link" href="{% url 'activity' %}">Clear</a><span class="spacer"></span><small>{{ page.paginator.count|grouping }} event{{ page.paginator.count|pluralize }}</small></form>
+{% if page %}<div class="table-scroll" tabindex="0" role="region" aria-label="Site activity"><table>
+<thead><tr><th>Sequence</th><th>When</th><th>Team member</th><th>Event</th><th>Subject</th><th>Digest prefix</th></tr></thead>
+<tbody>{% for event in page %}<tr><td>#{{ event.order }}</td><td>{{ event.created|date:"d M Y" }}<small>{{ event.created|date:"H:i:s" }}</small></td>
+<td>{{ event.actor.name|default:"Operations" }}</td><td>{{ event.summary }}<small>{{ event.kind }}</small></td><td>{{ event.subject|mask_id }}</td><td title="{{ event.digest }}">{{ event.digest|excerpt }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}{% include 'includes/callout.html' with heading='No matching events' %}{% endif %}{% include 'includes/pagination.html' %}</section>
+<p class="visually-soft">Each event includes the preceding event’s digest. Independent verification and a retained copy of the chain head are required to detect missing history.</p>{% endblock %}

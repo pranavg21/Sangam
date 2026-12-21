@@ -1,0 +1,87 @@
+name: Verify synthetic release
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.12-alpine@sha256:f2febad71654f3a3a0585a140ec675e31956eb6503418d72f81e5b9a59350ef8
+        env:
+          POSTGRES_DB: sangam
+          POSTGRES_USER: operator
+          POSTGRES_PASSWORD: local-disposable-ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U operator -d sangam"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://operator:local-disposable-ci@127.0.0.1:5432/sangam
+      SANGAM_MODE: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the publication boundary and scan the source tree
+        run: |
+          python3 tools/check_release.py
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL --retry 3 --max-time 120 -o "$archive" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir . --no-banner --redact=100
+      - name: Install the locked environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/toolbox"
+          "$RUNNER_TEMP/toolbox/bin/pip" install "uv==0.13.9"
+          export PATH="$RUNNER_TEMP/toolbox/bin:$PATH"
+          echo "$RUNNER_TEMP/toolbox/bin" >> "$GITHUB_PATH"
+          uv python install 3.14.10
+          uv sync --locked --python 3.14.10
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          uv run --frozen python -m playwright install --with-deps chromium
+      - name: Check source, generated requirements and draft infrastructure
+        run: |
+          ruff check desk tests tools sangam
+          ruff format --check desk tests tools sangam
+          uv export --locked --no-dev --no-emit-project -o requirements.txt >/dev/null
+          git diff --exit-code -- requirements.txt
+          SANGAM_MODE=demo python manage.py check
+          SANGAM_MODE=demo python manage.py makemigrations --dry-run --check
+          uvx --from cfn-lint==1.63.0 cfn-lint -r ap-south-1 -t ops/primary.json
+          uvx --from cfn-lint==1.63.0 cfn-lint -r ap-south-1 ap-south-2 -t ops/recovery.json
+          docker compose config --quiet
+      - name: Test real PostgreSQL privileges and a Chromium virtual authenticator
+        run: |
+          docker exec ${{ job.services.postgres.id }} createuser -U operator --no-superuser --no-createdb --no-createrole --no-login sangam_qa
+          python -m coverage run -m pytest -q --tb=short
+          python -m coverage report --fail-under=85
+      - name: Exercise both container targets on synthetic data
+        run: |
+          docker compose build keys
+          docker compose up -d
+          curl --fail --retry 18 --retry-delay 3 --retry-all-errors --max-time 6 http://127.0.0.1:3000/health/ready/
+          python tools/review_demo.py
+          docker build --target runtime -t sangam-local:ci .
+          docker run --rm --network none --read-only \
+            -e DJANGO_SECRET_KEY="$(openssl rand -hex 48)" \
+            -e SANGAM_ORIGIN=https://ci.invalid \
+            -e DATABASE_URL='postgresql://sangam_app@db.invalid/sangam?sslmode=verify-full' \
+            sangam-local:ci python manage.py check --deploy --fail-level ERROR
+      - name: Check the runtime lock against current advisories
+        run: |
+          uv pip check
+          uv audit --locked --no-dev
+      - name: Stop the isolated test project
+        if: always()
+        run: docker compose down

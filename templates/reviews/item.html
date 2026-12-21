@@ -1,0 +1,70 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'exceptions' %}">Exceptions</a>{% icon 'chevron-right' 14 %}{{ r.payer.display }}</div>
+<div class="page-head">
+<div><div class="flex"><h1>{{ r.get_kind_display }}</h1><span class="badge {{ r.tone }}">{{ r.urgency }}</span></div>
+<p>{{ r.reference }} · {{ r.payer.name }} ({{ r.payer.code }}) · {{ r.get_state_display }}</p>
+{% if r.kind == "query" %}<p>Original query · {{ r.opening_reference|default:"Legacy reference needs verification" }}</p>{% endif %}</div>
+<div class="actions">{% if r.line_id %}<a class="btn" href="{% url 'line' r.line_id %}">{{ r.line.run.ref }} · {{ r.line.token }} {% icon 'arrow-up-right' 16 %}</a>{% if cash and r.state != 'resolved' %}<a class="btn primary" href="{% url 'bank' %}?match=open&amp;payer={{ r.payer.id }}">Find receipt</a>{% endif %}{% else %}<a class="btn primary" href="{% url 'credit' r.credit_id %}">View bank entry {% icon 'arrow-up-right' 16 %}</a>{% endif %}</div>
+</div>
+{% if r.state != 'resolved' and r.needs_rule and not r.due %}
+<p class="notice danger">{% icon 'alarm-clock' %}<span><strong>Verify today.</strong> {% if not rule %}No single approved rule covers the payer, scope and decision date. Ask finance to verify the agreement now.{% elif not dates and rule.trigger == 'receipt' %}No confirmed receipt supports the trigger. Recheck deposits and escalate the earliest possible risk.{% elif dates|length > 1 %}Split receipts could change the cutoff. Finance must establish the governing date. Escalate against the earliest plausible risk now.{% else %}Confirm the governing event and its evidence before relying on a cutoff.{% endif %}</span></p>
+{% elif r.urgency == "Cutoff passed" %}<div class="notice danger">{% icon 'alarm-clock' %}The cutoff has passed. Escalate the exception to finance and record the response today.</div>{% endif %}
+<section class="panel stats four">
+<div><small>Amount under review</small><strong>{{ r.amount|inr }}</strong></div>
+<div><small>Owner</small><strong>{{ r.owner.name }}</strong></div>
+<div><small>Deputy</small><strong>{{ r.deputy.name }}</strong></div>
+<div><small>Next review</small><strong>{% if r.state == 'resolved' %}Complete{% else %}{{ r.next_date|date:"d M Y" }}{% endif %}</strong></div></section>
+<div class="split"><div class="stack">
+<section class="panel padded stack">
+<h2>{% if r.state == 'resolved' %}Outcome{% else %}{{ r.next_action }}{% endif %}</h2>
+{% if r.state == 'resolved' %}<p>{{ outcomes|choice_of:r.outcome }} · {{ r.evidence|default:"Ledger balance" }}</p>
+{% elif cash %}<p class="visually-soft">Cash balances follow confirmed bank allocations. Only correcting the ledger can clear this amount.</p>
+{% elif r.kind == "allowance" %}<p class="visually-soft">Compare payer share with all active allowances on the case. A difference may be valid. Count a payment only after the supplement is matched to bank evidence.</p>
+{% elif r.kind == "tax" %}<p class="visually-soft">Compare the withheld amount with the supporting certificate. Keep it separate from outstanding cash.</p>
+{% elif r.kind == "adjustment" %}<p class="visually-soft">Check the prior line, sign and payer evidence before proposing an outcome.</p>
+{% else %}<p class="visually-soft">Check the original payer request and evidence of delivery.</p>{% endif %}
+{% if allowed and writable %}
+{% if r.state != 'resolved' or not cash %}
+<form class="stack" action="{% url 'update' r.pk %}" method="post">{% csrf_token %}{% operation %}
+<input type="hidden" name="version" value="{{ r.version }}">
+<div class="fields">
+<label>Next state<select name="state" required>{% for k,v in states %}<option value="{{ k }}" {% if k == r.state %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>Next action<select name="action" required>{% for k,v in actions.items %}<option value="{{ k }}" {% if k == r.action %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<label>Owner<select name="owner" required>{% for m in members %}<option value="{{ m.id }}" {% if r.owner_id == m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+<label>Deputy<select name="deputy" required>{% for m in members %}<option value="{{ m.id }}" {% if r.deputy_id == m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+<label>Next review<input type="date" name="next_date" min="{{ today|date:'Y-m-d' }}" value="{% if r.next_date < today or r.state == 'resolved' %}{{ today|date:'Y-m-d' }}{% else %}{{ r.next_date|date:'Y-m-d' }}{% endif %}" required></label>
+{% include 'includes/proof.html' with optional=True label='New evidence token' %}
+</div><p class="visually-soft">Supply evidence for submission, response, awaiting cash or reopening. Keep a distinct owner and deputy.</p>
+<button class="btn primary">{% if r.state == 'resolved' %}Reopen for review{% else %}Save next action{% endif %}</button></form>{% endif %}
+{% else %}<p class="visually-soft">Edits are limited to the assigned team and finance for active sources.</p>{% endif %}</section>
+{% if r.state != 'resolved' and not cash and allowed and writable %}
+<section class="panel padded stack"><h2>Resolve with evidence</h2>
+{% if r.kind == 'allowance' and r.line.claim.expected == None %}<p>Confirm the expected share on the case first.</p>
+{% else %}<p class="visually-soft">A different finance lead reviews the proposed outcome. Any unresolved cash stays open.</p>
+<form class="stack" method="post" action="{% url 'change' 'resolve' r.id %}">{% csrf_token %}{% operation %}<input type="hidden" name="version" value="{{ r.version }}">
+<div class="fields"><label>Outcome<select name="outcome" required><option value="">Select an outcome</option>{% for k,v in outcomes.items %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>{% include 'includes/proof.html' %}</div>
+<button class="btn">Request resolution</button></form>{% endif %}</section>{% endif %}
+{% include 'includes/requests.html' %}
+<section class="panel"><div class="panel-head"><h2>Recent activity</h2><a class="link" href="{% url 'activity' %}">Activity log {% icon 'arrow-right' 15 %}</a></div>
+{% for event in history %}<div class="row"><span>{{ event.summary }}<small>{{ event.actor.name|default:"Operations" }} · {{ event.created|date:"d M Y, H:i" }} IST</small></span><small>#{{ event.order }}</small></div>{% endfor %}</section>
+</div><div class="stack">
+{% if r.needs_rule %}<section class="panel padded stack"><h2>Contractual cutoff</h2>
+{% if r.due %}<div class="notice {% if r.urgency == 'Cutoff passed' %}danger{% else %}good{% endif %}">{% icon 'calendar-clock' %}<strong>{{ r.due|date:"d M Y, H:i" }} IST</strong></div>
+<dl class="facts"><dt>Agreement</dt><dd><a class="link" href="{% url 'rule' r.rule_id %}">{{ r.rule.alias }} · v{{ r.rule.version }}</a></dd>
+<dt>Trigger</dt><dd>{{ r.rule.get_trigger_display }}</dd><dt>Event date</dt><dd>{{ r.trigger_date|date:"d M Y" }}</dd><dt>Proof</dt><dd>{{ r.trigger_proof }}</dd><dt>Verified by</dt><dd>{{ r.confirmed_by.name }}</dd>
+<dt>Channel</dt><dd>{{ r.rule.channel|capfirst }}</dd><dt>Receipt required</dt><dd>{{ r.rule.receipt_required|truefalse }}</dd></dl>
+{% elif r.state == 'resolved' %}<p>No verified date on file.</p>
+{% elif rule %}<a class="link" href="{% url 'rule' rule.pk %}">{{ rule.alias }} · v{{ rule.version }} {% icon 'arrow-right' 14 %}</a><p class="visually-soft">{{ rule.get_trigger_display }} · {{ rule.days }} days · {{ rule.get_calendar_display }} · {{ rule.cutoff|time:"H:i" }} IST</p>
+{% else %}<a class="link" href="{% url 'rules' %}">Check payer rules {% icon 'arrow-right' 16 %}</a>{% endif %}
+{% if rule and r.state != 'resolved' and billing and writable %}
+{% if dates|length > 1 and not finance %}<p>Finance must verify the applicable receipt date.</p>
+{% elif dates or rule.trigger == "query" %}
+<details class="disclosure" {% if not r.due %}open{% endif %}><summary>{% if r.due %}Recheck event{% else %}Verify deadline{% endif %} {% icon 'chevron-down' 16 %}</summary>
+<form class="stack" method="post" action="{% url 'verify-deadline' r.id %}">{% csrf_token %}{% operation %}<input type="hidden" name="version" value="{{ r.version }}"><input type="hidden" name="rule" value="{{ rule.pk }}">
+<label>{{ rule.get_trigger_display }}{% if dates %}<select name="trigger_date" required>{% if dates|length > 1 %}<option value="">Choose governing event</option>{% endif %}{% for d in dates %}<option value="{{ d|date:'Y-m-d' }}">{{ d|date:"d M Y" }}</option>{% endfor %}</select>{% else %}<input type="date" name="trigger_date" max="{{ today|date:'Y-m-d' }}" required>{% endif %}</label>
+{% include 'includes/proof.html' with label="Event evidence" field="trigger_proof" %}
+{% if dates|length > 1 %}<label class="check"><input type="checkbox" name="split_confirmed" value="yes" required>I checked the split receipts and verified the governing date.</label>{% endif %}
+<button class="btn primary">Verify deadline</button></form></details>{% endif %}{% endif %}</section>{% endif %}
+<section class="panel padded stack"><h2>Current evidence</h2>
+<dl class="facts"><dt>Reference</dt><dd>{{ r.reference }}</dd><dt>Token</dt><dd>{{ r.evidence|default:"Pending" }}</dd><dt>Opened</dt><dd>{{ r.created|date:"d M Y" }}</dd><dt>Revision</dt><dd>{{ r.version }}</dd></dl></section>
+</div></div>{% endblock %}

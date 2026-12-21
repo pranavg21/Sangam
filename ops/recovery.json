@@ -1,0 +1,426 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Sangam recovery-account vault. Add a Mumbai Object Lock evidence sink only when requested.",
+  "Parameters": {
+    "LockMode": {
+      "Type": "String",
+      "AllowedValues": ["governance", "confirmed-compliance"],
+      "Description": "Select governance for rehearsals. Compliance becomes irreversible after 72 hours. Preserve the existing mode on upgrades."
+    },
+    "RecoveryAlarmTopic": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:sns:ap-south-[12]:[0-9]{12}:[a-zA-Z0-9_-]+",
+      "Description": "Pre-approved same-region SNS topic monitored by the independent recovery team."
+    },
+    "PrimaryAccount": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "PublisherArn": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(|arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_-]+)",
+      "Description": "Leave blank initially. After creating the primary stack, enable delivery with its exact PublisherArn."
+    },
+    "VaultName": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z0-9_-]{3,50}"
+    },
+    "EvidenceBucketName": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9-]{3,63}",
+      "Description": "Unique name for the independently held Mumbai evidence store."
+    },
+    "ExpireAfterDays": {
+      "Type": "Number",
+      "MinValue": 1,
+      "MaxValue": 3650,
+      "Description": "Approved expiry of forensic digests. Keep aligned with source Object Lock days."
+    },
+    "MinLockDays": {
+      "Type": "Number",
+      "Default": 7,
+      "MinValue": 1,
+      "MaxValue": 3650,
+      "Description": "Minimum Object Lock retention days enforced by bucket policy. Keep strictly below LockDays to allow clock skew."
+    }
+  },
+  "Resources": {
+    "CopyMissing": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/Backup",
+        "MetricName": "NumberOfCopyJobsCompleted",
+        "Dimensions": [
+          {"Name": "BackupVaultName", "Value": {"Ref": "Vault"}}
+        ],
+        "Statistic": "Sum",
+        "Period": 86400,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [{"Ref": "RecoveryAlarmTopic"}],
+        "TreatMissingData": "breaching",
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold"
+      }
+    },
+    "VaultKey": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "kms:*",
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "kms:DescribeKey",
+                "kms:GenerateDataKey*",
+                "kms:ReEncryptTo",
+                "kms:Encrypt"
+              ],
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${PrimaryAccount}:root"
+                }
+              },
+              "Condition": {
+                "StringEquals": {
+                  "kms:ViaService": [
+                    {
+                      "Fn::Sub": "backup.${AWS::Region}.amazonaws.com"
+                    },
+                    {
+                      "Fn::Sub": "rds.${AWS::Region}.amazonaws.com"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "kms:CreateGrant",
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${PrimaryAccount}:root"
+                }
+              },
+              "Condition": {
+                "Bool": {
+                  "kms:GrantIsForAWSResource": "true"
+                }
+              }
+            }
+          ]
+        },
+        "EnableKeyRotation": true
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "Vault": {
+      "Type": "AWS::Backup::BackupVault",
+      "Properties": {
+        "BackupVaultName": {
+          "Ref": "VaultName"
+        },
+        "EncryptionKeyArn": {
+          "Fn::GetAtt": [
+            "VaultKey",
+            "Arn"
+          ]
+        },
+        "LockConfiguration": {
+          "MinRetentionDays": 7,
+          "MaxRetentionDays": 3650,
+          "ChangeableForDays": {
+            "Fn::If": ["ComplianceApproved", 3, {"Ref": "AWS::NoValue"}]
+          }
+        },
+        "AccessPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "backup:CopyIntoBackupVault",
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${PrimaryAccount}:root"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "EvidenceKey": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "kms:*",
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              }
+            },
+            {
+              "Fn::If": [
+                "EnableEvidence",
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:DescribeKey",
+                    "kms:GenerateDataKey",
+                    "kms:Encrypt"
+                  ],
+                  "Resource": "*",
+                  "Principal": {
+                    "AWS": {
+                      "Fn::Sub": "arn:aws:iam::${PrimaryAccount}:root"
+                    }
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "aws:PrincipalArn": {
+                        "Ref": "PublisherArn"
+                      }
+                    },
+                    "StringEquals": {
+                      "kms:ViaService": "s3.ap-south-1.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Condition": "Mumbai"
+    },
+    "Store": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Ref": "EvidenceBucketName"
+        },
+        "ObjectLockEnabled": true,
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Status": "Enabled",
+              "Id": "RetainedDigests",
+              "Prefix": "digests/",
+              "ExpirationInDays": {
+                "Ref": "ExpireAfterDays"
+              },
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 1
+              },
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            }
+          ]
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "EvidenceKey",
+                    "Arn"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Condition": "Mumbai"
+    },
+    "WriteOnly": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "Store"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Action": "s3:*",
+              "Principal": "*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "Store",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${Store.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Fn::If": [
+                "EnableEvidence",
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:PutObjectRetention"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${Store.Arn}/digests/*"
+                  },
+                  "Principal": {
+                    "AWS": {
+                      "Fn::Sub": "arn:aws:iam::${PrimaryAccount}:root"
+                    }
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "aws:PrincipalArn": {
+                        "Ref": "PublisherArn"
+                      }
+                    },
+                    "StringEquals": {
+                      "s3:x-amz-server-side-encryption": "aws:kms",
+                      "s3:x-amz-server-side-encryption-aws-kms-key-id": {
+                        "Fn::GetAtt": [
+                          "EvidenceKey",
+                          "Arn"
+                        ]
+                      },
+                      "s3:object-lock-mode": "COMPLIANCE"
+                    },
+                    "NumericGreaterThanEquals": {
+                      "s3:object-lock-remaining-retention-days": {
+                        "Ref": "MinLockDays"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Condition": "Mumbai"
+    }
+  },
+  "Outputs": {
+    "BackupVaultArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Vault",
+          "BackupVaultArn"
+        ]
+      }
+    },
+    "EvidenceKms": {
+      "Condition": "Mumbai",
+      "Value": {
+        "Fn::GetAtt": [
+          "EvidenceKey",
+          "Arn"
+        ]
+      }
+    },
+    "EvidenceName": {
+      "Condition": "Mumbai",
+      "Value": {
+        "Ref": "Store"
+      }
+    }
+  },
+  "Conditions": {
+    "ComplianceApproved": {
+      "Fn::Equals": [{"Ref": "LockMode"}, "confirmed-compliance"]
+    },
+    "Mumbai": {
+      "Fn::Equals": [
+        {
+          "Ref": "AWS::Region"
+        },
+        "ap-south-1"
+      ]
+    },
+    "EnableEvidence": {
+      "Fn::And": [
+        {
+          "Condition": "Mumbai"
+        },
+        {
+          "Fn::Not": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "PublisherArn"
+                },
+                ""
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

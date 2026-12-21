@@ -1,0 +1,10 @@
+{% extends 'auth/base.html' %}{% block form %}
+<h1>Activate your account</h1><p>Enter the one-time invitation from your hospital administrator. Register a passkey on a device you control.</p>
+<form method="post" class="stack">{% csrf_token %}
+<label>Username<input autocomplete="username" name="username" maxlength="150" required autofocus></label>
+<label>One-time invitation<input type="password" autocomplete="off" name="invite" maxlength="128" required></label>
+<label>New password<input type="password" name="password" minlength="15" maxlength="256" autocomplete="new-password" required><small>At least 15 characters. Use a unique passphrase.</small></label>
+<button class="btn primary">Set up passkey {% icon 'key-round' 17 %}</button>
+</form>
+<a class="link" href="{% url 'login' %}">Return to sign-in</a>
+{% endblock %}

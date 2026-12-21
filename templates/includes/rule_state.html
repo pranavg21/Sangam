@@ -1,0 +1,1 @@
+{% if r.superseded_at %}<span class="badge muted">Superseded</span>{% elif not r.approved_at %}<span class="badge amber">Unapproved</span>{% elif r.valid_from > today %}<span class="badge violet">Upcoming</span>{% elif r.valid_to and r.valid_to < today %}<span class="badge muted">Historical</span>{% else %}<span class="badge green"><i></i>Approved</span>{% endif %}

@@ -1,0 +1,17 @@
+<details class="popover range">
+<summary class="btn">{% icon "calendar-days" 16 %}{{ period_label }}{% icon 'chevron-down' 14 %}</summary>
+<div class="pop">
+  <span class="pop-title">Reporting period</span>
+  {% if all_time %}<a class="pop-link" href="{% params period='all' page='' %}">All dates{% if period == 'all' %}{% icon 'check' 16 %}{% endif %}</a>{% endif %}
+  <a class="pop-link" href="{% params period='7' page='' %}">Last 7 days{% if period == '7' %}{% icon 'check' 16 %}{% endif %}</a>
+  <a class="pop-link" href="{% params period='30' page='' %}">Last 30 days{% if period == '30' %}{% icon 'check' 16 %}{% endif %}</a>
+  <a class="pop-link" href="{% params period='90' page='' %}">Last 90 days{% if period == '90' %}{% icon 'check' 16 %}{% endif %}</a>
+  <form method="get" class="padded divided stack tight">
+    {% for k,v in request.GET.items %}{% if k != 'period' and k != 'from' and k != 'to' and k != 'page' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    <input type="hidden" name="period" value="custom">
+    <label>From<input type="date" name="from" value="{{ start|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+    <label>To<input type="date" name="to" value="{{ end|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+    <button class="btn primary">Apply dates</button>
+  </form>
+</div>
+</details>

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% if kind == 'advice' %}{% url 'advice' %}{% else %}{% url 'bank-intake' %}{% endif %}">Enter records</a>{% icon 'chevron-right' 14 %}Preview</div>
+<div class="page-head"><div><h1>Review import</h1><p>{{ site.name }} · {{ payer.display }} · {{ site.account }} · {{ batch.source }}</p></div><span class="badge green"><i></i>Totals agree</span></div>
+<section class="panel stats {% if kind == 'advice' %}four{% else %}three{% endif %}">
+{% if kind == 'advice' %}<div><small>Advice ID</small><strong>{{ batch.ref }}</strong></div><div><small>Gross allowed</small><strong>{{ batch.gross|inr }}</strong></div>{% else %}<div><small>Account</small><strong>{{ site.account }}</strong></div>{% endif %}
+<div><small>Net total</small><strong>{{ batch.net|inr }}</strong></div><div><small>Verified row count</small><strong>{{ batch.count }}</strong></div></section>
+{% if batch.replaces %}<p class="notice warning">This advice replaces {{ batch.replaces }}. The original remains in history.</p>{% endif %}
+<section class="panel"><div class="panel-head"><h2>{% if kind == 'advice' %}Advice lines{% else %}Bank entries{% endif %}</h2>{% if batch.received %}<small>Decision {{ batch.decision }} · Received {{ batch.received }}</small>{% endif %}</div>
+<div class="table-scroll" role="region" aria-label="Entries to post" tabindex="0">
+{% if kind == 'advice' %}<table><thead><tr><th>Case / line</th><th>Type</th><th class="num">Expected</th><th>Basis / evidence</th><th class="num">Allowed</th><th class="num">Withheld</th><th class="num">Adjustment</th><th>Prior</th><th>Reason</th><th class="num">Net</th></tr></thead>
+<tbody>{% for row in batch.rows %}<tr><td>{{ row.claim }}<small>{{ row.token }}</small></td><td>{{ row.kind|label }}</td><td class="num">{{ row.expected|inr }}</td><td>{{ row.basis|label }}<small>{{ row.evidence }}</small></td><td class="num">{{ row.gross|inr }}</td><td class="num">{{ row.tax|inr }}</td><td class="num">{{ row.adjustment|inr }}<small>{{ row.adjustment_type|label }}</small></td><td>{{ row.prior_run|default:"—" }}<small>{{ row.prior_line }}</small></td><td>{{ row.reason|label }}</td><td class="num">{{ row.net|inr }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<table><thead><tr><th>Bank token</th><th>Posted</th><th>Value date</th><th>Reference</th><th class="num">Amount</th></tr></thead>
+<tbody>{% for row in batch.rows %}<tr><td>{{ row.token }}</td><td>{{ row.posted }}</td><td>{{ row.value_date }}</td><td>{{ row.reference|default:"—" }}</td><td class="num">{{ row.amount|inr }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+</div></section>
+<form class="panel padded stack" method="post" action="{% url 'confirm' %}">{% csrf_token %}{% operation %}
+<input type="hidden" name="preview" value="{{ signed }}">
+<h2>Confirm source evidence</h2>
+<p class="visually-soft">This preview expires in ten minutes. Corrections after posting require a separate review.</p>
+<label class="check"><input type="checkbox" name="checked" value="yes" required>I checked the payer, dates, identifiers, amounts and totals against the source. Every token is approved for use here.</label>
+<div class="actions"><button class="btn primary">{% icon 'check' %}Confirm and post</button><a class="btn" href="{% if kind == 'advice' %}{% url 'advice' %}{% else %}{% url 'bank-intake' %}{% endif %}">Start over</a></div>
+</form>{% endblock %}

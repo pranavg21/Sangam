@@ -1,0 +1,18 @@
+{% load static %}<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#007f6b">
+<title>{{ title|default:"Hospital settlements" }} · Sangam</title>
+<link rel="icon" href="{% static 'mark.svg' %}" type="image/svg+xml">
+<link rel="preload" href="{% static 'fonts/inter.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'desk.css' %}">
+<script defer src="{% static 'desk.js' %}"></script>
+{% block head %}{% endblock %}
+</head>
+<body{% if request.actor and not demo %} data-lock="900"{% endif %}>
+{% block body %}{% endblock %}
+</body>
+</html>

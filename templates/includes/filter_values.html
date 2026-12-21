@@ -1,0 +1,1 @@
+<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="from" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ end|date:'Y-m-d' }}">{% if active_payer %}<input type="hidden" name="payer" value="{{ active_payer.pk }}">{% endif %}

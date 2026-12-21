@@ -1,0 +1,93 @@
+{% extends "base.html" %}{% block main %}
+<div class="page-head">
+  <h1>Overview</h1>
+  <div class="actions">
+    {% include "includes/payer.html" %}{% include "includes/date.html" %}
+    {% if billing and writable %}<a class="btn primary" href="{% url 'advice' %}">{% icon "plus" 18 %}New settlement</a>
+    {% elif accounts and writable %}<a class="btn primary" href="{% url 'bank-intake' %}">{% icon "plus" 18 %}Add bank entries</a>{% endif %}
+  </div>
+</div>
+{% if unchecked or not last %}<a class="notice warning" href="{% url 'coverage' %}">{% icon 'triangle-alert' %}Source coverage needs a check for {{ unchecked }} payer{{ unchecked|pluralize }}. Verify missing entries or confirm no activity today. {% icon 'arrow-right' 16 %}</a>{% endif %}
+<section class="kpis" aria-label="Settlement totals">
+{% for c in cards %}
+  <a class="panel kpi {{ c.key }}" href="{% url c.link %}{% if c.quantity != None %}{% params period=period match='open' page='' %}{% else %}{% params period=period match='' page='' %}{% endif %}">
+    <div class="kpi-name"><span class="tile">{% icon c.icon 18 %}</span>{{ c.title }}</div>
+    <strong class="value">{{ c.value|inr }}</strong>
+    {% if c.spark %}<svg class="spark" viewBox="0 0 86 34" width="75" height="32" aria-hidden="true">
+      <defs><linearGradient id="spark-{{ c.key }}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="currentColor" stop-opacity=".18"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <path d="{{ c.spark }} L86,34 L0,34 Z" fill="url(#spark-{{ c.key }})"/><path d="{{ c.spark }}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{% endif %}
+    <div class="footnote">{% if c.quantity != None %}<span>{{ c.quantity }} {% if c.key == 'unapplied' %}bank entr{{ c.quantity|pluralize:"y,ies" }}{% else %}advice line{{ c.quantity|pluralize }}{% endif %}</span>{% icon 'arrow-right' 14 %}
+      {% elif c.change %}<b class="delta {{ c.trend }}">{% if c.trend == 'up' %}{% icon 'trending-up' 14 %}{% else %}{% icon 'trending-down' 14 %}{% endif %}{{ c.change }}</b> vs prior period
+      {% else %}No prior comparison{% endif %}</div>
+  </a>
+{% endfor %}
+</section>
+<div class="charts">
+<section class="panel flow">
+  <div class="panel-head"><h2>Settlement activity</h2>
+    <details class="popover">
+    <summary class="btn tiny">{{ chart_type|capfirst }}{% icon 'chevron-down' 14 %}</summary>
+    <div class="pop slim"><a href="{% params chart='daily' %}" class="pop-link">Daily {% if chart_type == "daily" %}{% icon 'check' 14 %}{% endif %}</a><a href="{% params chart='weekly' %}" class="pop-link">Weekly {% if chart_type == "weekly" %}{% icon 'check' 14 %}{% endif %}</a></div>
+    </details>
+  </div>
+  <div class="legend"><span><i class="series-a"></i>Net advised</span><span><i class="series-b"></i>Bank receipts</span></div>
+  {% if total.entries or total.lines %}
+  <div class="plot">
+    <div class="ticks">{% for tick in chart.ticks %}<span>{{ tick.label }}</span>{% endfor %}</div>
+    <div class="canvas">
+      <svg viewBox="0 0 600 200" role="img" aria-label="Net advised by advice receipt date and bank receipts by posting date. Use arrow keys for values." preserveAspectRatio="none" tabindex="0" data-chart>
+        <defs>
+          <linearGradient id="wash-a" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#069783" stop-opacity=".14"/><stop offset="1" stop-color="#069783" stop-opacity=".004"/></linearGradient>
+          <linearGradient id="wash-b" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#8490eb" stop-opacity=".085"/><stop offset="1" stop-color="#8490eb" stop-opacity="0"/></linearGradient>
+        </defs>
+        {% for tick in chart.ticks %}<line x1="0" y1="{{ tick.y }}" x2="600" y2="{{ tick.y }}" stroke="#e4e9ef" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>{% endfor %}
+        {% if chart.marks|length > 1 %}<path d="{{ chart.series.0 }} L600 {{ chart.zero }} L0 {{ chart.zero }}Z" fill="url(#wash-a)" />
+        <path d="{{ chart.series.1 }} L600 {{ chart.zero }} L0 {{ chart.zero }}Z" fill="url(#wash-b)"/>{% endif %}
+        <path d="{{ chart.series.1 }}" stroke="#8581e7" stroke-width="2.4" stroke-linecap="round" vector-effect="non-scaling-stroke" fill="none"/>
+        <path d="{{ chart.series.0 }}" stroke="#059782" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke" fill="none"/>
+        {% for mark in chart.marks %}<g data-point data-x="{{ mark.x }}" data-label="{{ mark.title }}" data-a="{{ mark.advised|inr }}" data-b="{{ mark.cash|inr }}" {% if chart.marks|length > 1 %}visibility="hidden"{% endif %}>
+          <line x1="{{ mark.x }}" x2="{{ mark.x }}" y1="0" y2="200" stroke="#acb8c3" stroke-dasharray="4 4"/>
+          <circle cx="{{ mark.x }}" cy="{{ mark.b }}" r="4" fill="#8581e7" stroke="#fff" stroke-width="2"/>
+          <circle cx="{{ mark.x }}" cy="{{ mark.a }}" r="4" fill="#059782" stroke="#fff" stroke-width="2"/>
+        </g>{% endfor %}
+      </svg>
+      <div class="plot-tip" role="status" hidden><strong></strong><span></span><span></span></div>
+      <div class="axis">{% for mark in chart.labels %}<span>{{ mark.label }}</span>{% endfor %}</div>
+    </div>
+  </div>
+  {% else %}{% include 'includes/callout.html' with heading='No activity recorded' detail='Check source coverage before assuming a quiet day.' %}{% endif %}
+</section>
+<section class="panel breakdown">
+  <div class="panel-head"><h2>Cash matching</h2><a class="icon" href="{% url 'settlements' %}{% params period=period match='' page='' %}" aria-label="Explore match status">{% icon "arrow-up-right" 18 %}</a></div>
+  <div class="donut">
+    <svg role="img" viewBox="0 0 160 160" aria-label="{{ ring.0.value }} of {{ total.lines }} lines fully matched">
+      <circle cx="80" cy="80" r="69" stroke="#f1f4f7" stroke-width="17" fill="none"/>
+      {% for segment in ring %}{% if segment.value %}<circle cx="80" cy="80" r="69" pathLength="100" stroke="{{ segment.color }}" stroke-width="17" stroke-dasharray="{{ segment.length }} 100" stroke-dashoffset="{{ segment.offset }}" transform="rotate(-90 80 80)" fill="none"/>{% endif %}{% endfor %}
+    </svg>
+    <div><strong>{% if total.lines %}{{ ring.0.percent }}%{% else %}—{% endif %}</strong><span>Matched</span></div>
+  </div>
+  <div class="distribution">
+    {% for segment in ring %}<a href="{% url 'settlements' %}{% params period=period match=segment.key page='' %}" title="Runs with {{ segment.name|lower }} lines">
+      <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="{{ segment.color }}"/></svg>{{ segment.name }}<span class="spacer"></span><strong>{{ segment.value }}</strong> line{{ segment.value|pluralize }}</a>{% endfor %}
+  </div>
+</section>
+</div>
+<section class="panel list-panel">
+  <div class="panel-head"><h2>Recent settlements</h2><a class="link" href="{% url 'settlements' %}{% params period=period match='' page='' %}">View all {% icon 'arrow-right' 15 %}</a></div>
+  {% include "includes/runs.html" %}
+</section>
+<div class="split equal">
+<section class="panel">
+  <div class="panel-head"><h2>Next actions</h2><a class="link" href="{% url 'exceptions' %}{% params period='' %}">All open {% icon 'arrow-right' 15 %}</a></div>
+  <div class="rows">
+    {% for r in queue %}<a class="row" href="{% url 'exception' r.id %}"><span><strong>{{ r.reference }}</strong><small>{{ r.next_action }} · {{ r.owner.name }}</small></span><span class="badge {{ r.tone }}">{{ r.urgency }}</span></a>
+    {% empty %}<p class="padded">No open items. Verify source coverage.</p>{% endfor %}
+  </div>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Source coverage</h2><a class="link" href="{% url 'coverage' %}">Check totals {% icon 'arrow-right' 15 %}</a></div>
+  <div class="rows">
+    {% for h in health %}<a class="row" href="{% url 'coverage' %}?payer={{ h.payer.id }}"><span>{{ h.payer.display }}<small>{% if h.item %}{{ h.item.start|date:'d M' }} – {{ h.item.end|date:'d M Y' }}{% endif %}</small></span><span class="badge {% if h.ok %}green{% else %}amber{% endif %}">{{ h.state }}</span></a>{% endfor %}
+  </div>
+  <p class="padded muted caption">Last successful intake · {{ last.created|date:"d M Y, H:i"|default:"No entries" }} IST</p>
+</section></div>{% endblock %}

@@ -1,0 +1,6 @@
+{% if page.paginator.num_pages > 1 %}<nav class="pagination" aria-label="Record pages">
+<span>{{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count|grouping }}</span><span class="spacer"></span>
+{% if page.has_previous %}<a href="{% params page=page.previous_page_number %}" class="btn tiny">{% icon 'chevron-left' 14 %} Previous</a>{% endif %}
+<span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+{% if page.has_next %}<a href="{% params page=page.next_page_number %}" class="btn tiny">Next {% icon 'chevron-right' 14 %}</a>{% endif %}
+</nav>{% endif %}

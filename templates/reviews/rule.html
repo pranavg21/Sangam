@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'rules' %}">Payer rules</a>{% icon 'chevron-right' 14 %}{{ r.payer.display }}</div>
+<div class="page-head"><div><div class="flex"><h1>{{ r.alias }} · v{{ r.version }}</h1>{% include 'includes/rule_state.html' %}</div>
+<p>{{ r.payer.display }} · {{ r.scope|label }} · Clause {{ r.clause }}</p></div>
+{% if billing and writable %}<a class="btn" href="{% url 'rule-new' %}?payer={{ r.payer_id }}">{% icon 'plus' 16 %}New version</a>{% endif %}</div>
+<div class="split"><div class="stack"><section class="panel padded stack"><h2>Deadline calculation</h2>
+<dl class="facts"><dt>From</dt><dd>{{ r.valid_from|date:"d M Y" }}</dd><dt>Through</dt><dd>{{ r.valid_to|date:"d M Y"|default:"Open end" }}</dd>
+<dt>Governing event</dt><dd>{{ r.get_trigger_display }}</dd><dt>Period</dt><dd>{{ r.days }} day{{ r.days|pluralize }}</dd><dt>Count event day</dt><dd>{{ r.inclusive|truefalse }}</dd>
+<dt>Calendar</dt><dd>{{ r.get_calendar_display }}</dd><dt>Excluded holidays</dt><dd class="wrap-anywhere">{{ r.holidays|join:", "|default:"None" }}</dd>
+<dt>Cutoff</dt><dd>{{ r.cutoff|time:"H:i" }} IST</dd><dt>Channel</dt><dd>{{ r.channel|capfirst }}</dd><dt>Receipt required</dt><dd>{{ r.receipt_required|truefalse }}</dd></dl>
+<p class="visually-soft">Staff verify the actual event and submit via the required channel outside Sangam. Keep the submission evidence with the hospital.</p>
+</section>{% include 'includes/requests.html' %}</div>
+<div class="stack"><section class="panel padded stack"><h2>Agreement evidence</h2>
+<dl class="facts"><dt>Evidence</dt><dd>{{ r.evidence }}</dd><dt>Submitted by</dt><dd>{{ r.maker.name }}</dd>
+<dt>Approved by</dt><dd>{{ r.approver.name|default:"—" }}</dd><dt>Approved on</dt><dd>{{ r.approved_at|date:"d M Y, H:i"|default:"—" }}</dd>
+{% if r.superseded_at %}<dt>Superseded</dt><dd>{{ r.superseded_at|date:"d M Y, H:i" }}</dd>{% endif %}</dl></section>
+{% if revisions %}<section class="panel"><div class="panel-head"><h2>Related versions</h2></div>
+{% for revision in revisions %}<a class="row" href="{% url 'rule' revision.pk %}"><span>{{ revision.alias }} · v{{ revision.version }}<small>From {{ revision.valid_from|date:"d M Y" }}</small></span>{% include 'includes/rule_state.html' with r=revision %}</a>{% endfor %}</section>{% endif %}</div></div>
+{% endblock %}

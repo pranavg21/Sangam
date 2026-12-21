@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block main %}
+<div class="page-head"><div><h1>Payer rules</h1><p>Apply the agreement in force on the payer decision date.</p></div>
+{% if billing and writable %}<a href="{% url 'rule-new' %}" class="btn primary">{% icon 'plus' %}New payer rule</a>{% endif %}</div>
+<div class="notice">{% icon 'calendar-clock' %}<span>A due date needs one approved rule and a verified event. A missing or ambiguous rule requires a check today.</span></div>
+<section class="panel">
+{% if page %}<div class="table-scroll" role="region" tabindex="0" aria-label="Versioned agreements">
+<table><thead><tr><th>Agreement</th><th>Payer</th><th>Scope</th><th>Effective</th><th>From event</th><th>Cutoff IST</th><th>State</th><th><span class="sr">View</span></th></tr></thead><tbody>
+{% for r in page %}<tr data-row>
+<td><a class="row-link" href="{% url 'rule' r.pk %}">{{ r.alias }} · v{{ r.version }}</a><small>{{ r.clause }}</small></td><td>{% include 'includes/payer_name.html' with obj=r.payer %}</td>
+<td>{{ r.scope|label }}</td><td>{{ r.valid_from|date:"d M Y" }}<small>to {{ r.valid_to|date:"d M Y"|default:"open end" }}</small></td><td>{{ r.get_trigger_display }}<small>{{ r.days }} days · {% if r.inclusive %}Inclusive{% else %}Exclusive{% endif %}</small></td>
+<td>{{ r.cutoff|time:"H:i" }}</td><td>{% include 'includes/rule_state.html' %}</td><td class="go">{% icon 'chevron-right' 16 %}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{% include 'includes/callout.html' with heading='No agreement versions yet' %}{% endif %}
+{% include 'includes/pagination.html' %}</section>
+<p class="visually-soft">Historical periods can still apply to earlier decisions. A superseded version remains available as evidence.</p>
+{% endblock %}

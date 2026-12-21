@@ -1,0 +1,57 @@
+{% if not snapshot.schema %}<p class="notice warning">Legacy close. Line proof and some bank references may be incomplete. Check the original advice and deposits before relying on this record.</p>{% endif %}
+<section class="panel">
+  <div class="panel-head"><h2>{{ snapshot.advice }} · {{ snapshot.payer }}{% if snapshot.payer_code %} ({{ snapshot.payer_code }}){% endif %}</h2>
+  {% if snapshot.exceptions %}<span class="badge amber"><i></i>{{ snapshot.exceptions|length }} open question{{ snapshot.exceptions|length|pluralize }}</span>{% else %}<span class="badge green">No open questions</span>{% endif %}</div>
+  <div class="stats four padded">
+    <div><small>Allowed</small><strong>{{ snapshot.gross|inr }}</strong></div>
+    <div><small>Net advised</small><strong>{{ snapshot.net|inr }}</strong></div>
+    <div><small>Matched cash</small><strong>{{ snapshot.cash|inr }}</strong></div>
+    <div><small>Absolute open</small><strong>{{ snapshot.outstanding|inr }}</strong></div>
+  </div>
+  {% if snapshot.allowance_gap or snapshot.unknown %}<div class="row divided"><span>Case shortfalls across linked allowances <strong>{{ snapshot.allowance_gap|inr }}</strong></span><small>{{ snapshot.unknown }} unverified expectation{{ snapshot.unknown|pluralize }}</small></div>{% endif %}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Close sheet">
+  <table><thead><tr><th>Case / Line</th><th>Basis / Proof</th><th class="num">Expected</th><th class="num">Allowed</th><th class="num">Withheld</th><th class="num">Adjustment</th><th class="num">Net</th><th class="num">Matched</th><th class="num">Remaining</th></tr></thead>
+  <tbody>
+    {% for row in snapshot.lines %}
+    <tr><td>{{ row.case }}<small>{{ row.token }}{% if row.kind %} · {{ row.kind|label }}{% endif %}</small></td>
+    <td>{{ row.basis|label }} · v{{ row.revision }}<small>Claim · {{ row.proof|default:"—" }}</small>{% if row.line_proof %}<small>Line · {{ row.line_proof }}</small>{% endif %}</td>
+    <td class="num">{{ row.expected|inr }}</td><td class="num">{{ row.gross|inr }}</td><td class="num">{{ row.tax|inr }}</td>
+    <td class="num">{{ row.adjustment|inr }}<small>{% if row.adjustment_type %}{{ row.adjustment_type|label }} · {% endif %}{{ row.prior }}</small></td>
+    <td class="num">{{ row.net|inr }}</td><td class="num">{{ row.matched|inr }}</td><td class="num">{{ row.outstanding|inr }}</td></tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
+<div class="split">
+  <section class="panel">
+    <div class="panel-head"><h2>Supporting transfers</h2></div>
+    {% for row in snapshot.lines %}{% for a in row.links %}
+    <div class="row"><span>{{ a.entry }} · {{ row.token }}<small>{{ a.date }} · {{ a.evidence }} · {{ a.maker }}</small></span><strong>{{ a.amount|inr }}</strong></div>
+    {% empty %}<div class="row">{{ row.token }} · No linked transfers</div>{% endfor %}{% endfor %}
+  </section>
+  <section class="panel padded stack"><h2>Source coverage</h2>
+    <dl class="facts">
+      {% if snapshot.decision %}<dt>Decision</dt><dd>{{ snapshot.decision }}</dd>{% endif %}<dt>Account alias</dt><dd>{{ snapshot.account }}</dd>
+      {% if snapshot.coverage.windows %}
+      <dt>Verified dates</dt><dd>Only the intervals listed below. Overlaps count once in totals.</dd>
+      {% for w in snapshot.coverage.windows %}
+      <dt>Check {{ forloop.counter }}</dt><dd>{{ w.start }} to {{ w.end }}<small>{{ w.verified_by }} · {{ w.proof }}</small><small>{{ w.line_count }} lines · {{ w.advice_total|inr }} / {{ w.bank_count }} entries · {{ w.bank_total|inr }}</small></dd>
+      {% endfor %}
+      {% else %}
+      <dt>Start</dt><dd>{{ snapshot.coverage.start }}</dd><dt>End</dt><dd>{{ snapshot.coverage.end }}</dd>
+      <dt>Checked by</dt><dd>{{ snapshot.coverage.verified_by }}<small>{{ snapshot.coverage.proof }}</small></dd>
+      {% endif %}
+      <dt>Net advice</dt><dd>{{ snapshot.coverage.advice_total|inr }}<small>{{ snapshot.coverage.line_count }} lines</small></dd>
+      <dt>Bank net</dt><dd>{{ snapshot.coverage.bank_total|inr }}<small>{{ snapshot.coverage.bank_count }} entries</small></dd>
+      <dt>Unallocated{% if snapshot.schema %} for this advice{% else %} in period{% endif %}</dt><dd>{{ snapshot.coverage.unallocated|inr }}{% if snapshot.coverage.unallocated_count %}<small>{{ snapshot.coverage.unallocated_count }} open</small>{% endif %}</dd>
+    </dl>
+    <p class="visually-soft">Source controls cover this payer and period. They can include entries outside the individual advice.</p>
+  </section>
+</div>
+{% if snapshot.exceptions %}
+<section class="panel"><div class="panel-head"><h2>Exception handoff</h2><span class="caption muted">Includes open bank entries linked to or referencing this advice</span></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Unresolved items">
+<table><thead><tr><th>Reference</th><th>Question</th><th class="num">Amount</th><th>Owner / Cover</th><th>Next action</th><th>Cutoff IST</th><th>Evidence</th></tr></thead><tbody>
+{% for i in snapshot.exceptions %}
+<tr data-row><td><a class="row-link" href="{% url 'exception' i.id %}">{{ i.reference }}</a>{% if i.line %}<small>{{ i.advice }} · {{ i.line }}</small>{% endif %}{% if i.posted %}<small>{{ i.posted }}</small>{% endif %}</td><td>{{ i.kind }}<small>{{ i.state }}</small></td><td class="num">{{ i.amount|inr }}</td><td>{{ i.owner }}<small>{{ i.deputy }}</small></td><td>{{ i.action }}<small>{{ i.next }}</small></td><td>{% if i.due %}{{ i.due|slice:":10" }} · {{ i.due|slice:"11:16" }}{% elif i.verification_required %}<span class="badge red">Verify today</span>{% else %}—{% endif %}</td><td>{% if i.opening_reference %}<small>Opened · {{ i.opening_reference }}</small>{% endif %}{{ i.evidence|default:"Pending" }}{% if i.terms %}<small>{{ i.terms.alias }} · v{{ i.terms.version }} · {{ i.terms.proof }}</small>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div></section>
+{% endif %}

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'rules' %}">Payer rules</a>{% icon 'chevron-right' 14 %}New version</div>
+<div class="page-head"><div><h1>New payer rule</h1><p>Read the operative clause and all amendments before entering a rule.</p></div></div>
+<div class="split">
+<form method="post" action="{% url 'apply-rule' %}" class="stack" autocomplete="off">{% csrf_token %}{% operation %}
+<section class="panel padded stack"><h2>Agreement source</h2><div class="fields">
+<label>Payer<select required name="payer"><option value="">Choose payer</option>{% for p in payers %}<option value="{{ p.pk }}" {% if p.pk|eqstr:request.GET.payer %}selected{% endif %}>{{ p.display }}</option>{% endfor %}</select></label>
+<label>Scope<select name="scope" required><option value="">Choose scope</option><option value="allowance">Allowance difference</option><option value="query">Payer query</option></select></label>
+{% include 'includes/proof.html' with label="Agreement alias" field="alias" example="AGR-1042" %}
+{% include 'includes/proof.html' with label="Clause token" field="clause" example="SEC-11" %}
+<label>Valid from<input type="date" name="valid_from" required></label>
+<label>Valid through<input type="date" name="valid_to"><small>Leave blank for open end</small></label>
+{% include 'includes/proof.html' %}</div></section>
+<section class="panel padded stack"><h2>Counting and delivery</h2><div class="fields">
+<label>Governing event<select name="trigger" required><option value="">Choose event</option>{% for k,v in triggers %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Days allowed<input type="number" min="1" max="366" name="days" required></label>
+<label>Count event day<select name="inclusive" required><option value="">Choose convention</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+<label>Calendar<select name="calendar" required><option value="">Choose calendar</option>{% for k,v in calendars %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+<label>Cutoff in India time<input type="time" name="cutoff" required></label>
+<label>Submission channel<select name="channel" required><option value="">Choose channel</option><option value="portal">Portal</option><option value="letter">Letter</option><option value="email">Email</option></select></label>
+<label>Receipt required<select name="receipt_required" required><option value="">Select requirement</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+</div>
+<label>Holidays to exclude<input name="holidays" maxlength="1200" placeholder="2027-01-26, 2027-08-15"><small>Weekday calendar only. Enter up to 100 dates separated by commas.</small></label>
+<label class="check"><input type="checkbox" name="checked" value="yes" required>I checked the signed agreement, amendments, event, calendar and channel against the source.</label>
+<div class="actions"><button class="btn primary">Request activation</button><a class="btn" href="{% url 'rules' %}">Cancel</a></div></section></form>
+<aside class="panel padded stack"><h2>Review before use</h2><p class="visually-soft">A finance lead must approve each version. Payer queries use the date the query arrived.</p>
+<h3>Replacing a version</h3><p class="visually-soft">Use the same effective start to replace a rule. To start a new period, first set the prior period’s end through an approved revision. Changes require fresh verification of affected cutoffs.</p>
+<h3>Unsupported terms</h3><p class="visually-soft">If the agreement uses an unsupported trigger, time zone or calendar, keep the cutoff unverified and escalate it today.</p></aside></div>
+{% endblock %}

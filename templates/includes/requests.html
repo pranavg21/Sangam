@@ -1,0 +1,5 @@
+{% if requests %}<section class="panel"><div class="panel-head"><h2>Decision history</h2></div>
+{% for decision in requests %}
+<a class="row" href="{% url 'approval' decision.id %}"><span><strong>{{ decision.get_kind_display }}</strong><small>{{ decision.maker.name }} · {{ decision.created|date:"d M Y, H:i" }}</small></span>
+{% include 'includes/state.html' with state=decision.state %}</a>
+{% endfor %}</section>{% endif %}

@@ -1,0 +1,2545 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Sangam | private hospital settlement review. Rehearsal required before activation.",
+  "Parameters": {
+    "HostName": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9][a-z0-9.-]+[a-z0-9]",
+      "Description": "Dedicated hostname covered by the certificate. No path or scheme."
+    },
+    "CertificateArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:acm:ap-south-1:[0-9]{12}:certificate/[a-z0-9-]+"
+    },
+    "ClientNetwork": {
+      "Type": "String",
+      "AllowedPattern": "[0-9.]+/(1[6-9]|2[0-9]|3[0-2])",
+      "Description": "Approved client or VPN egress range, /16 or narrower."
+    },
+    "ImageDigest": {
+      "Type": "String",
+      "AllowedPattern": "sha256:[0-9a-f]{64}"
+    },
+    "Repository": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9][a-z0-9._/-]+",
+      "Description": "Private ECR repository name in this account and region."
+    },
+    "S3PrefixList": {
+      "Type": "String",
+      "AllowedPattern": "pl-[0-9a-f]+",
+      "Description": "Mumbai AWS managed S3 prefix list ID."
+    },
+    "AlarmTopic": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:sns:ap-south-1:[0-9]{12}:[a-zA-Z0-9_-]+"
+    },
+    "EvidenceBucket": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9][a-z0-9-]{2,62}",
+      "Description": "Pre-existing Object Lock bucket in the evidence account."
+    },
+    "EvidenceKey": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:kms:ap-south-1:[0-9]{12}:key/[a-z0-9-]+"
+    },
+    "RecoveryAccount": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "LockDays": {
+      "Type": "Number",
+      "MinValue": 1,
+      "MaxValue": 3650,
+      "Description": "Authorised retention for the independent daily digest."
+    },
+    "StartService": {
+      "Type": "String",
+      "AllowedValues": [
+        "yes",
+        "no"
+      ],
+      "Default": "no",
+      "Description": "Enable only after the owner task, restore, security review and service approval."
+    },
+    "EngineMinor": {
+      "Type": "String",
+      "AllowedPattern": "17\\.[0-9]+",
+      "Description": "Confirm a supported PostgreSQL 17 minor in Mumbai before deployment."
+    },
+    "DbSize": {
+      "Type": "String",
+      "AllowedValues": [
+        "db.t4g.small",
+        "db.t4g.medium",
+        "db.m7g.large"
+      ],
+      "Default": "db.t4g.small"
+    },
+    "CopyVault": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:backup:ap-south-1:[0-9]{12}:backup-vault:[a-zA-Z0-9_-]+",
+      "Description": "Separate recovery account destination in Mumbai for first-stage copies."
+    }
+  },
+  "Resources": {
+    "Vpc": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": {
+        "CidrBlock": "10.84.0.0/16",
+        "EnableDnsHostnames": true,
+        "EnableDnsSupport": true
+      }
+    },
+    "Gateway": {
+      "Type": "AWS::EC2::InternetGateway",
+      "Properties": {}
+    },
+    "Attach": {
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "InternetGatewayId": {
+          "Ref": "Gateway"
+        }
+      }
+    },
+    "PublicTable": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "Public0": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": "10.84.1.0/24",
+        "AvailabilityZone": {
+          "Fn::Select": [
+            0,
+            {
+              "Fn::GetAZs": ""
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "Public0Route": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "PublicTable"
+        },
+        "SubnetId": {
+          "Ref": "Public0"
+        }
+      }
+    },
+    "Public1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": "10.84.2.0/24",
+        "AvailabilityZone": {
+          "Fn::Select": [
+            1,
+            {
+              "Fn::GetAZs": ""
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "Public1Route": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "PublicTable"
+        },
+        "SubnetId": {
+          "Ref": "Public1"
+        }
+      }
+    },
+    "PrivateTable": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "Private0": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": "10.84.11.0/24",
+        "AvailabilityZone": {
+          "Fn::Select": [
+            0,
+            {
+              "Fn::GetAZs": ""
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "Private0Route": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "PrivateTable"
+        },
+        "SubnetId": {
+          "Ref": "Private0"
+        }
+      }
+    },
+    "Private1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": "10.84.12.0/24",
+        "AvailabilityZone": {
+          "Fn::Select": [
+            1,
+            {
+              "Fn::GetAZs": ""
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "Private1Route": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "PrivateTable"
+        },
+        "SubnetId": {
+          "Ref": "Private1"
+        }
+      }
+    },
+    "PublicDefault": {
+      "Type": "AWS::EC2::Route",
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": {
+          "Ref": "Gateway"
+        },
+        "RouteTableId": {
+          "Ref": "PublicTable"
+        }
+      },
+      "DependsOn": "Attach"
+    },
+    "DbGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Sangam DbGroup",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No remote egress initiated by this group"
+          }
+        ],
+        "SecurityGroupIngress": []
+      }
+    },
+    "EndpointGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Sangam EndpointGroup",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No remote egress initiated by this group"
+          }
+        ],
+        "SecurityGroupIngress": []
+      }
+    },
+    "TaskGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Sangam TaskGroup",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 5432,
+            "ToPort": 5432,
+            "DestinationSecurityGroupId": {
+              "Ref": "DbGroup"
+            }
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "DestinationSecurityGroupId": {
+              "Ref": "EndpointGroup"
+            }
+          },
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "DestinationPrefixListId": {
+              "Ref": "S3PrefixList"
+            }
+          }
+        ],
+        "SecurityGroupIngress": []
+      }
+    },
+    "EdgeGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Sangam EdgeGroup",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 3000,
+            "ToPort": 3000,
+            "DestinationSecurityGroupId": {
+              "Ref": "TaskGroup"
+            }
+          }
+        ],
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": {
+              "Ref": "ClientNetwork"
+            }
+          }
+        ]
+      }
+    },
+    "EdgeTaskLink": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "IpProtocol": "tcp",
+        "FromPort": 3000,
+        "ToPort": 3000,
+        "GroupId": {
+          "Ref": "TaskGroup"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "EdgeGroup"
+        }
+      }
+    },
+    "TaskDbLink": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432,
+        "GroupId": {
+          "Ref": "DbGroup"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "TaskGroup"
+        }
+      }
+    },
+    "TaskEndpointLink": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443,
+        "GroupId": {
+          "Ref": "EndpointGroup"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "TaskGroup"
+        }
+      }
+    },
+    "DatabaseKey": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "Description": "RDS and same-account snapshot encryption",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "kms:*",
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "kms:CreateGrant",
+                "kms:DescribeKey",
+                "kms:ReEncryptFrom",
+                "kms:Decrypt"
+              ],
+              "Resource": "*",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${RecoveryAccount}:root"
+                }
+              },
+              "Condition": {
+                "StringEquals": {
+                  "kms:ViaService": [
+                    "rds.ap-south-1.amazonaws.com",
+                    "backup.ap-south-1.amazonaws.com"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "DataSubnets": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Private subnets",
+        "SubnetIds": [
+          {
+            "Ref": "Private0"
+          },
+          {
+            "Ref": "Private1"
+          }
+        ]
+      }
+    },
+    "DbOptions": {
+      "Type": "AWS::RDS::DBParameterGroup",
+      "Properties": {
+        "Description": "Enforce TLS and minimise query content in logs",
+        "Family": "postgres17",
+        "Parameters": {
+          "rds.force_ssl": "1",
+          "log_statement": "none",
+          "log_min_error_statement": "panic",
+          "log_parameter_max_length_on_error": "0",
+          "log_min_duration_statement": "-1",
+          "jit": "off"
+        }
+      }
+    },
+    "Database": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "DBName": "sangam",
+        "Engine": "postgres",
+        "EngineVersion": {
+          "Ref": "EngineMinor"
+        },
+        "DBInstanceClass": {
+          "Ref": "DbSize"
+        },
+        "MultiAZ": true,
+        "BackupRetentionPeriod": 14,
+        "ManageMasterUserPassword": true,
+        "MasterUsername": "sangam_owner",
+        "AutoMinorVersionUpgrade": true,
+        "StorageEncrypted": true,
+        "KmsKeyId": {
+          "Fn::GetAtt": [
+            "DatabaseKey",
+            "Arn"
+          ]
+        },
+        "StorageType": "gp3",
+        "AllocatedStorage": "30",
+        "MaxAllocatedStorage": 120,
+        "PubliclyAccessible": false,
+        "DeletionProtection": true,
+        "CopyTagsToSnapshot": true,
+        "DeleteAutomatedBackups": false,
+        "DBSubnetGroupName": {
+          "Ref": "DataSubnets"
+        },
+        "DBParameterGroupName": {
+          "Ref": "DbOptions"
+        },
+        "VPCSecurityGroups": [
+          {
+            "Ref": "DbGroup"
+          }
+        ],
+        "PreferredBackupWindow": "19:00-19:30",
+        "PreferredMaintenanceWindow": "sun:20:00-sun:20:30"
+      },
+      "DeletionPolicy": "Snapshot",
+      "UpdateReplacePolicy": "Snapshot"
+    },
+    "AppSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "Description": "Sangam AppSecret",
+        "GenerateSecretString": {
+          "PasswordLength": 64,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{\"username\":\"sangam_app\"}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "OpsSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "Description": "Sangam OpsSecret",
+        "GenerateSecretString": {
+          "PasswordLength": 64,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{\"username\":\"sangam_ops\"}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "SigningSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "Description": "Sangam SigningSecret",
+        "GenerateSecretString": {
+          "PasswordLength": 64,
+          "ExcludePunctuation": true
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "Log": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 365,
+        "LogGroupName": {
+          "Fn::Sub": "/sangam/${AWS::StackName}/service"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "WebExec": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "minimum",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Repository}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Log",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "AppSecret"
+                    },
+                    {
+                      "Ref": "SigningSecret"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "VerifyExec": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "minimum",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Repository}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Log",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "OpsSecret"
+                    },
+                    {
+                      "Ref": "SigningSecret"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ReleaseExec": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "minimum",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Repository}"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Log",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "Database",
+                        "MasterUserSecret.SecretArn"
+                      ]
+                    },
+                    {
+                      "Ref": "AppSecret"
+                    },
+                    {
+                      "Ref": "OpsSecret"
+                    },
+                    {
+                      "Ref": "SigningSecret"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Publisher": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "minimum",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:PutObjectRetention"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${EvidenceBucket}/digests/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Encrypt",
+                    "kms:DescribeKey"
+                  ],
+                  "Resource": {
+                    "Ref": "EvidenceKey"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": "s3.ap-south-1.amazonaws.com"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "EcrApiEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ecr.api"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointGroup"
+          }
+        ],
+        "SubnetIds": [
+          {
+            "Ref": "Private0"
+          },
+          {
+            "Ref": "Private1"
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "ecr:GetAuthorizationToken",
+                "ecr:BatchGetImage",
+                "ecr:GetDownloadUrlForLayer",
+                "ecr:BatchCheckLayerAvailability"
+              ],
+              "Resource": "*",
+              "Principal": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "WebExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "VerifyExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "ReleaseExec",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "EcrDockerEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ecr.dkr"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointGroup"
+          }
+        ],
+        "SubnetIds": [
+          {
+            "Ref": "Private0"
+          },
+          {
+            "Ref": "Private1"
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "ecr:BatchGetImage",
+                "ecr:GetDownloadUrlForLayer",
+                "ecr:BatchCheckLayerAvailability"
+              ],
+              "Resource": "*",
+              "Principal": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "WebExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "VerifyExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "ReleaseExec",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "SecretsEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.secretsmanager"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointGroup"
+          }
+        ],
+        "SubnetIds": [
+          {
+            "Ref": "Private0"
+          },
+          {
+            "Ref": "Private1"
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "secretsmanager:GetSecretValue"
+              ],
+              "Resource": "*",
+              "Principal": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "WebExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "VerifyExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "ReleaseExec",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "LogsEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.logs"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointGroup"
+          }
+        ],
+        "SubnetIds": [
+          {
+            "Ref": "Private0"
+          },
+          {
+            "Ref": "Private1"
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Resource": "*",
+              "Principal": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "WebExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "VerifyExec",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "ReleaseExec",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "S3Endpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.s3"
+        },
+        "VpcEndpointType": "Gateway",
+        "RouteTableIds": [
+          {
+            "Ref": "PrivateTable"
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "s3:GetObject",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::prod-${AWS::Region}-starport-layer-bucket/*"
+              },
+              "Principal": "*"
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:PutObject",
+                "s3:PutObjectRetention"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${EvidenceBucket}/digests/*"
+              },
+              "Principal": "*",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "Publisher",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Cluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled"
+          }
+        ]
+      }
+    },
+    "WebTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-web"
+        },
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "WebExec",
+            "Arn"
+          ]
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          }
+        ],
+        "ContainerDefinitions": [
+          {
+            "Name": "sangam",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${Repository}@${ImageDigest}"
+            },
+            "Essential": true,
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp",
+                "ReadOnly": false
+              }
+            ],
+            "User": "10001:10001",
+            "LinuxParameters": {
+              "InitProcessEnabled": true,
+              "Capabilities": {
+                "Drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "Environment": [
+              {
+                "Name": "SANGAM_MODE",
+                "Value": "production"
+              },
+              {
+                "Name": "SANGAM_ORIGIN",
+                "Value": {
+                  "Fn::Sub": "https://${HostName}"
+                }
+              },
+              {
+                "Name": "SANGAM_TRUST_TLS_PROXY",
+                "Value": "1"
+              },
+              {
+                "Name": "SANGAM_DB_HOST",
+                "Value": {
+                  "Fn::GetAtt": [
+                    "Database",
+                    "Endpoint.Address"
+                  ]
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "DJANGO_SECRET_KEY",
+                "ValueFrom": {
+                  "Ref": "SigningSecret"
+                }
+              },
+              {
+                "Name": "SANGAM_DB_SECRET",
+                "ValueFrom": {
+                  "Ref": "AppSecret"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "Log"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "web"
+              }
+            },
+            "StopTimeout": 45,
+            "PortMappings": [
+              {
+                "ContainerPort": 3000,
+                "Protocol": "tcp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ReleaseTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-release"
+        },
+        "Cpu": "512",
+        "Memory": "2048",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "ReleaseExec",
+            "Arn"
+          ]
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          }
+        ],
+        "ContainerDefinitions": [
+          {
+            "Name": "sangam",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${Repository}@${ImageDigest}"
+            },
+            "Essential": true,
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp",
+                "ReadOnly": false
+              }
+            ],
+            "User": "10001:10001",
+            "LinuxParameters": {
+              "InitProcessEnabled": true,
+              "Capabilities": {
+                "Drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "Environment": [
+              {
+                "Name": "SANGAM_MODE",
+                "Value": "production"
+              },
+              {
+                "Name": "SANGAM_ORIGIN",
+                "Value": {
+                  "Fn::Sub": "https://${HostName}"
+                }
+              },
+              {
+                "Name": "SANGAM_TRUST_TLS_PROXY",
+                "Value": "1"
+              },
+              {
+                "Name": "SANGAM_DB_HOST",
+                "Value": {
+                  "Fn::GetAtt": [
+                    "Database",
+                    "Endpoint.Address"
+                  ]
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "DJANGO_SECRET_KEY",
+                "ValueFrom": {
+                  "Ref": "SigningSecret"
+                }
+              },
+              {
+                "Name": "SANGAM_DB_SECRET",
+                "ValueFrom": {
+                  "Fn::GetAtt": [
+                    "Database",
+                    "MasterUserSecret.SecretArn"
+                  ]
+                }
+              },
+              {
+                "Name": "SANGAM_APP_SECRET",
+                "ValueFrom": {
+                  "Ref": "AppSecret"
+                }
+              },
+              {
+                "Name": "SANGAM_JOB_SECRET",
+                "ValueFrom": {
+                  "Ref": "OpsSecret"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "Log"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "release"
+              }
+            },
+            "StopTimeout": 45,
+            "Command": [
+              "python",
+              "manage.py",
+              "prepare_release"
+            ]
+          }
+        ]
+      }
+    },
+    "VerifyTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": {
+          "Fn::Sub": "${AWS::StackName}-verify"
+        },
+        "Cpu": "512",
+        "Memory": "2048",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "VerifyExec",
+            "Arn"
+          ]
+        },
+        "Volumes": [
+          {
+            "Name": "tmp"
+          }
+        ],
+        "ContainerDefinitions": [
+          {
+            "Name": "sangam",
+            "Image": {
+              "Fn::Sub": "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${Repository}@${ImageDigest}"
+            },
+            "Essential": true,
+            "ReadonlyRootFilesystem": true,
+            "MountPoints": [
+              {
+                "SourceVolume": "tmp",
+                "ContainerPath": "/tmp",
+                "ReadOnly": false
+              }
+            ],
+            "User": "10001:10001",
+            "LinuxParameters": {
+              "InitProcessEnabled": true,
+              "Capabilities": {
+                "Drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "Environment": [
+              {
+                "Name": "SANGAM_MODE",
+                "Value": "production"
+              },
+              {
+                "Name": "SANGAM_ORIGIN",
+                "Value": {
+                  "Fn::Sub": "https://${HostName}"
+                }
+              },
+              {
+                "Name": "SANGAM_TRUST_TLS_PROXY",
+                "Value": "1"
+              },
+              {
+                "Name": "SANGAM_DB_HOST",
+                "Value": {
+                  "Fn::GetAtt": [
+                    "Database",
+                    "Endpoint.Address"
+                  ]
+                }
+              },
+              {
+                "Name": "SANGAM_EVIDENCE_BUCKET",
+                "Value": {
+                  "Ref": "EvidenceBucket"
+                }
+              },
+              {
+                "Name": "SANGAM_EVIDENCE_KEY",
+                "Value": {
+                  "Ref": "EvidenceKey"
+                }
+              },
+              {
+                "Name": "SANGAM_EVIDENCE_ACCOUNT",
+                "Value": {
+                  "Ref": "RecoveryAccount"
+                }
+              },
+              {
+                "Name": "SANGAM_LOCK_DAYS",
+                "Value": {
+                  "Ref": "LockDays"
+                }
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "DJANGO_SECRET_KEY",
+                "ValueFrom": {
+                  "Ref": "SigningSecret"
+                }
+              },
+              {
+                "Name": "SANGAM_DB_SECRET",
+                "ValueFrom": {
+                  "Ref": "OpsSecret"
+                }
+              }
+            ],
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "Log"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "verify"
+              }
+            },
+            "StopTimeout": 45,
+            "Command": [
+              "python",
+              "manage.py",
+              "check_integrity",
+              "--publish",
+              "--housekeeping"
+            ]
+          }
+        ],
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "Publisher",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "Edge": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internet-facing",
+        "Type": "application",
+        "IpAddressType": "ipv4",
+        "SecurityGroups": [
+          {
+            "Ref": "EdgeGroup"
+          }
+        ],
+        "Subnets": [
+          {
+            "Ref": "Public0"
+          },
+          {
+            "Ref": "Public1"
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "routing.http.drop_invalid_header_fields.enabled",
+            "Value": "true"
+          },
+          {
+            "Key": "routing.http.xff_header_processing.mode",
+            "Value": "append"
+          },
+          {
+            "Key": "routing.http.desync_mitigation_mode",
+            "Value": "strictest"
+          }
+        ]
+      },
+      "DependsOn": "Attach"
+    },
+    "Target": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "Port": 3000,
+        "Protocol": "HTTP",
+        "TargetType": "ip",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "HealthCheckEnabled": true,
+        "HealthCheckPath": "/health/ready/",
+        "HealthCheckIntervalSeconds": 30,
+        "HealthCheckTimeoutSeconds": 6,
+        "HealthyThresholdCount": 2,
+        "UnhealthyThresholdCount": 3,
+        "Matcher": {
+          "HttpCode": "200"
+        },
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "40"
+          }
+        ]
+      }
+    },
+    "Listener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "Protocol": "HTTPS",
+        "Port": 443,
+        "Certificates": [
+          {
+            "CertificateArn": {
+              "Ref": "CertificateArn"
+            }
+          }
+        ],
+        "SslPolicy": "ELBSecurityPolicy-TLS13-1-2-2021-06",
+        "LoadBalancerArn": {
+          "Ref": "Edge"
+        },
+        "DefaultActions": [
+          {
+            "Type": "fixed-response",
+            "FixedResponseConfig": {
+              "StatusCode": "404",
+              "ContentType": "text/plain",
+              "MessageBody": "Unavailable"
+            }
+          }
+        ]
+      }
+    },
+    "HostRule": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Ref": "Listener"
+        },
+        "Conditions": [
+          {
+            "Field": "host-header",
+            "Values": [
+              {
+                "Ref": "HostName"
+              }
+            ]
+          }
+        ],
+        "Priority": 1,
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "Target"
+            }
+          }
+        ]
+      },
+      "Condition": "Live"
+    },
+    "Firewall": {
+      "Type": "AWS::WAFv2::WebACL",
+      "Properties": {
+        "Scope": "REGIONAL",
+        "DefaultAction": {
+          "Allow": {}
+        },
+        "VisibilityConfig": {
+          "CloudWatchMetricsEnabled": true,
+          "SampledRequestsEnabled": false,
+          "MetricName": "SangamRegional"
+        },
+        "Rules": [
+          {
+            "Name": "LoginBurst",
+            "Priority": 0,
+            "VisibilityConfig": {
+              "CloudWatchMetricsEnabled": true,
+              "SampledRequestsEnabled": false,
+              "MetricName": "LoginBurst"
+            },
+            "Action": {
+              "Block": {}
+            },
+            "Statement": {
+              "RateBasedStatement": {
+                "Limit": 120,
+                "AggregateKeyType": "IP",
+                "EvaluationWindowSec": 300,
+                "ScopeDownStatement": {
+                  "ByteMatchStatement": {
+                    "FieldToMatch": {
+                      "UriPath": {}
+                    },
+                    "SearchString": "/accounts/",
+                    "TextTransformations": [
+                      {
+                        "Priority": 0,
+                        "Type": "LOWERCASE"
+                      }
+                    ],
+                    "PositionalConstraint": "STARTS_WITH"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "Name": "AllBurst",
+            "Priority": 1,
+            "VisibilityConfig": {
+              "CloudWatchMetricsEnabled": true,
+              "SampledRequestsEnabled": false,
+              "MetricName": "AllBurst"
+            },
+            "Action": {
+              "Block": {}
+            },
+            "Statement": {
+              "RateBasedStatement": {
+                "Limit": 4000,
+                "AggregateKeyType": "IP",
+                "EvaluationWindowSec": 300
+              }
+            }
+          }
+        ]
+      }
+    },
+    "FirewallAssociation": {
+      "Type": "AWS::WAFv2::WebACLAssociation",
+      "Properties": {
+        "ResourceArn": {
+          "Ref": "Edge"
+        },
+        "WebACLArn": {
+          "Fn::GetAtt": [
+            "Firewall",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "Service": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "DesiredCount": 2,
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "TaskDefinition": {
+          "Ref": "WebTask"
+        },
+        "AvailabilityZoneRebalancing": "ENABLED",
+        "HealthCheckGracePeriodSeconds": 60,
+        "DeploymentConfiguration": {
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200,
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          }
+        },
+        "EnableExecuteCommand": false,
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": [
+              {
+                "Ref": "Private0"
+              },
+              {
+                "Ref": "Private1"
+              }
+            ],
+            "SecurityGroups": [
+              {
+                "Ref": "TaskGroup"
+              }
+            ]
+          }
+        },
+        "LoadBalancers": [
+          {
+            "ContainerName": "sangam",
+            "ContainerPort": 3000,
+            "TargetGroupArn": {
+              "Ref": "Target"
+            }
+          }
+        ]
+      },
+      "Condition": "Live",
+      "DependsOn": [
+        "HostRule",
+        "FirewallAssociation",
+        "LogsEndpoint",
+        "EcrApiEndpoint",
+        "EcrDockerEndpoint",
+        "SecretsEndpoint",
+        "S3Endpoint"
+      ]
+    },
+    "Clock": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "minimum",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecs:RunTask",
+                  "Resource": {
+                    "Ref": "VerifyTask"
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "ecs:cluster": {
+                        "Fn::GetAtt": [
+                          "Cluster",
+                          "Arn"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "Publisher",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "VerifyExec",
+                        "Arn"
+                      ]
+                    }
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "ecs-tasks.amazonaws.com"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Daily": {
+      "Type": "AWS::Scheduler::Schedule",
+      "Properties": {
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "ScheduleExpression": "cron(30 6 * * ? *)",
+        "ScheduleExpressionTimezone": "Asia/Kolkata",
+        "Target": {
+          "Arn": {
+            "Fn::GetAtt": [
+              "Cluster",
+              "Arn"
+            ]
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "Clock",
+              "Arn"
+            ]
+          },
+          "RetryPolicy": {
+            "MaximumEventAgeInSeconds": 1800,
+            "MaximumRetryAttempts": 2
+          },
+          "EcsParameters": {
+            "TaskDefinitionArn": {
+              "Ref": "VerifyTask"
+            },
+            "LaunchType": "FARGATE",
+            "PlatformVersion": "1.4.0",
+            "TaskCount": 1,
+            "NetworkConfiguration": {
+              "AwsvpcConfiguration": {
+                "AssignPublicIp": "DISABLED",
+                "Subnets": [
+                  {
+                    "Ref": "Private0"
+                  },
+                  {
+                    "Ref": "Private1"
+                  }
+                ],
+                "SecurityGroups": [
+                  {
+                    "Ref": "TaskGroup"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Condition": "Live"
+    },
+    "SnapshotVault": {
+      "Type": "AWS::Backup::BackupVault",
+      "Properties": {
+        "BackupVaultName": {
+          "Fn::Sub": "${AWS::StackName}-snapshots"
+        },
+        "EncryptionKeyArn": {
+          "Fn::GetAtt": [
+            "DatabaseKey",
+            "Arn"
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "SnapshotPlan": {
+      "Type": "AWS::Backup::BackupPlan",
+      "Properties": {
+        "BackupPlan": {
+          "BackupPlanName": {
+            "Fn::Sub": "${AWS::StackName}-twice-daily"
+          },
+          "BackupPlanRule": [
+            {
+              "RuleName": "StageCopy",
+              "TargetBackupVault": {
+                "Ref": "SnapshotVault"
+              },
+              "ScheduleExpression": "cron(0 3,15 * * ? *)",
+              "StartWindowMinutes": 60,
+              "CompletionWindowMinutes": 180,
+              "Lifecycle": {
+                "DeleteAfterDays": 14
+              },
+              "CopyActions": [
+                {
+                  "DestinationBackupVaultArn": {
+                    "Ref": "CopyVault"
+                  },
+                  "Lifecycle": {
+                    "DeleteAfterDays": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "BackupRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "backup.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
+        ]
+      }
+    },
+    "Protection": {
+      "Type": "AWS::Backup::BackupSelection",
+      "Properties": {
+        "BackupPlanId": {
+          "Ref": "SnapshotPlan"
+        },
+        "BackupSelection": {
+          "SelectionName": "OnlySangamDatabase",
+          "IamRoleArn": {
+            "Fn::GetAtt": [
+              "BackupRole",
+              "Arn"
+            ]
+          },
+          "Resources": [
+            {
+              "Fn::GetAtt": [
+                "Database",
+                "DBInstanceArn"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "Errors": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/ApplicationELB",
+        "MetricName": "HTTPCode_Target_5XX_Count",
+        "Dimensions": [
+          {
+            "Name": "LoadBalancer",
+            "Value": {
+              "Fn::GetAtt": [
+                "Edge",
+                "LoadBalancerFullName"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 3,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    },
+    "Available": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/ApplicationELB",
+        "MetricName": "HealthyHostCount",
+        "Dimensions": [
+          {
+            "Name": "LoadBalancer",
+            "Value": {
+              "Fn::GetAtt": [
+                "Edge",
+                "LoadBalancerFullName"
+              ]
+            }
+          },
+          {
+            "Name": "TargetGroup",
+            "Value": {
+              "Fn::GetAtt": [
+                "Target",
+                "TargetGroupFullName"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Minimum",
+        "Period": 60,
+        "EvaluationPeriods": 3,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "breaching",
+        "Threshold": 2,
+        "ComparisonOperator": "LessThanThreshold"
+      },
+      "Condition": "Live"
+    },
+    "Disk": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/RDS",
+        "MetricName": "FreeStorageSpace",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Ref": "Database"
+            }
+          }
+        ],
+        "Statistic": "Minimum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 5368709120,
+        "ComparisonOperator": "LessThanThreshold"
+      }
+    },
+    "Cpu": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/RDS",
+        "MetricName": "CPUUtilization",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Ref": "Database"
+            }
+          }
+        ],
+        "Statistic": "Average",
+        "Period": 300,
+        "EvaluationPeriods": 3,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 85,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      }
+    },
+    "VerifiedLog": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ $.event = \"integrity_complete\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Sangam/${AWS::StackName}"
+            },
+            "MetricName": "Verified",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "VerifiedAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": {
+          "Fn::Sub": "Sangam/${AWS::StackName}"
+        },
+        "MetricName": "Verified",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "Period": 86400,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "breaching",
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold"
+      },
+      "Condition": "Live"
+    },
+    "FailureLog": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ $.event = \"integrity_failed\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Sangam/${AWS::StackName}"
+            },
+            "MetricName": "Failure",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "FailureAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": {
+          "Fn::Sub": "Sangam/${AWS::StackName}"
+        },
+        "MetricName": "Failure",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    },
+    "MissedLog": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ $.event = \"integrity_incomplete\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Sangam/${AWS::StackName}"
+            },
+            "MetricName": "Missed",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "MissedAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": {
+          "Fn::Sub": "Sangam/${AWS::StackName}"
+        },
+        "MetricName": "Missed",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    },
+    "ExportsLog": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ $.event = \"export_limit\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Sangam/${AWS::StackName}"
+            },
+            "MetricName": "Exports",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "ExportsAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": {
+          "Fn::Sub": "Sangam/${AWS::StackName}"
+        },
+        "MetricName": "Exports",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    },
+    "CopyFailed": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/Backup",
+        "MetricName": "NumberOfCopyJobsFailed",
+        "Dimensions": [
+          {
+            "Name": "BackupVaultName",
+            "Value": {
+              "Fn::Select": [
+                6,
+                {
+                  "Fn::Split": [
+                    ":",
+                    {
+                      "Ref": "CopyVault"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 3600,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      }
+    },
+    "BackupMissing": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/Backup",
+        "MetricName": "NumberOfBackupJobsCompleted",
+        "Dimensions": [
+          {
+            "Name": "BackupVaultName",
+            "Value": {
+              "Ref": "SnapshotVault"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 86400,
+        "EvaluationPeriods": 1,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "breaching",
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold"
+      }
+    },
+    "DbConnections": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/RDS",
+        "MetricName": "DatabaseConnections",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Ref": "Database"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "Period": 300,
+        "EvaluationPeriods": 2,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 60,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      }
+    },
+    "EcsCpu": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/ECS",
+        "MetricName": "CPUUtilization",
+        "Dimensions": [
+          {
+            "Name": "ClusterName",
+            "Value": {
+              "Ref": "Cluster"
+            }
+          },
+          {
+            "Name": "ServiceName",
+            "Value": {
+              "Fn::GetAtt": [
+                "Service",
+                "Name"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Average",
+        "Period": 300,
+        "EvaluationPeriods": 3,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 85,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    },
+    "EcsMemory": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AWS/ECS",
+        "MetricName": "MemoryUtilization",
+        "Dimensions": [
+          {
+            "Name": "ClusterName",
+            "Value": {
+              "Ref": "Cluster"
+            }
+          },
+          {
+            "Name": "ServiceName",
+            "Value": {
+              "Fn::GetAtt": [
+                "Service",
+                "Name"
+              ]
+            }
+          }
+        ],
+        "Statistic": "Average",
+        "Period": 300,
+        "EvaluationPeriods": 3,
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopic"
+          }
+        ],
+        "TreatMissingData": "notBreaching",
+        "Threshold": 85,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold"
+      },
+      "Condition": "Live"
+    }
+  },
+  "Outputs": {
+    "PrivateSubnets": {
+      "Value": {
+        "Fn::Join": [
+          ",",
+          [
+            {
+              "Ref": "Private0"
+            },
+            {
+              "Ref": "Private1"
+            }
+          ]
+        ]
+      }
+    },
+    "TaskSecurityGroup": {
+      "Value": {
+        "Ref": "TaskGroup"
+      }
+    },
+    "PublisherArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Publisher",
+          "Arn"
+        ]
+      }
+    },
+    "WebTaskArn": {
+      "Value": {
+        "Ref": "WebTask"
+      }
+    },
+    "ReleaseTaskArn": {
+      "Value": {
+        "Ref": "ReleaseTask"
+      }
+    },
+    "VerifyTaskArn": {
+      "Value": {
+        "Ref": "VerifyTask"
+      }
+    },
+    "ClusterName": {
+      "Value": {
+        "Ref": "Cluster"
+      }
+    },
+    "Endpoint": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Database",
+          "Endpoint.Address"
+        ]
+      }
+    },
+    "DatabaseKeyArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "DatabaseKey",
+          "Arn"
+        ]
+      }
+    },
+    "BalancerHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Edge",
+          "DNSName"
+        ]
+      }
+    },
+    "BalancerZone": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Edge",
+          "CanonicalHostedZoneID"
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "Live": {
+      "Fn::Equals": [
+        {
+          "Ref": "StartService"
+        },
+        "yes"
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block main %}
+<div class="page-head"><h1>Settlements</h1><div class="actions">
+{% include 'includes/payer.html' %}{% include 'includes/date.html' %}
+{% if billing and writable %}<a class="btn primary" href="{% url 'advice' %}">{% icon 'plus' %}New settlement</a>{% endif %}
+</div></div>
+<section class="panel">
+<nav class="tabs" aria-label="Settlement status">
+<a {% if not status %}class="active"{% endif %} href="{% params status='' page='' %}">All active</a>
+{% for key,name in statuses %}<a {% if status == key %}class="active"{% endif %} href="{% params status=key page='' %}">{{ name }}</a>{% endfor %}
+</nav>
+<form class="toolbar" method="get" role="search">{% include "includes/filter_values.html" %}<input type="hidden" name="status" value="{{ status }}">
+{% include 'includes/search.html' with label="Payer, advice ID or case token" %}
+<select aria-label="Cash status" name="match">
+<option value="">All cash statuses</option>
+<option value="full" {% if match == 'full' %}selected{% endif %}>Has matched lines</option>
+<option value="partial" {% if match == 'partial' %}selected{% endif %}>Has partial lines</option>
+<option value="none" {% if match == 'none' %}selected{% endif %}>Has unmatched lines</option>
+<option value="open" {% if match == 'open' %}selected{% endif %}>Cash outstanding</option>
+</select>
+<select name="sort" aria-label="Order by"><option value="newest">Newest first</option><option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest first</option><option value="net" {% if sort == 'net' %}selected{% endif %}>Largest net first</option></select>
+<button class="btn">Apply</button><a class="link" href="{% url 'settlements' %}">Clear</a>
+</form>
+{% include 'includes/runs.html' %}{% include 'includes/pagination.html' %}</section>
+<p class="visually-soft">Cash filters select advice with at least one line in the chosen state. Amounts show the full advice. Voided advice is listed separately.</p>
+{% endblock %}

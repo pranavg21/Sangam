@@ -1,0 +1,77 @@
+# Local synthetic demonstration only. No external services, real records or shared credentials.
+name: sangam-demo
+x-application: &application
+  image: sangam-local:review
+  pull_policy: never
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  networks: [internal]
+services:
+  keys:
+    <<: *application
+    build:
+      context: .
+      target: demo
+    command: [python, -m, tools.demo_boot, keys]
+    volumes:
+      - owner:/demo-owner
+      - worker:/demo-worker
+  db:
+    image: postgres:17.12-alpine@sha256:f2febad71654f3a3a0585a140ec675e31956eb6503418d72f81e5b9a59350ef8
+    environment:
+      POSTGRES_USER: operator
+      POSTGRES_DB: sangam
+      POSTGRES_PASSWORD_FILE: /demo-owner/password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command: [postgres, -c, jit=off, -c, log_min_error_statement=panic, -c, log_statement=none, -c, log_parameter_max_length_on_error=0]
+    networks: [internal]
+    depends_on:
+      keys: {condition: service_completed_successfully}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - owner:/demo-owner:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, operator, -d, sangam]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+    restart: unless-stopped
+  prepare:
+    <<: *application
+    depends_on:
+      db: {condition: service_healthy}
+    command: [python, -m, tools.demo_boot, prepare]
+    volumes:
+      - owner:/demo-owner:ro
+      - worker:/demo-worker:ro
+  web:
+    <<: *application
+    environment:
+      SANGAM_ORIGIN: http://localhost:${SANGAM_PORT:-3000}
+    ports:
+      - "127.0.0.1:${SANGAM_PORT:-3000}:3000"
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+    volumes:
+      - worker:/demo-worker:ro
+    networks: [internal, front]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request;urllib.request.urlopen('http://127.0.0.1:3000/health/ready/',timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+networks:
+  internal:
+    internal: true
+  front:
+volumes:
+  owner:
+  worker:
+  pg:

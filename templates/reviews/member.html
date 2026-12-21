@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block main %}
+<div class="crumbs"><a href="{% url 'team' %}">Team &amp; access</a>{% icon 'chevron-right' 14 %}Member details</div>
+<div class="page-head"><div><h1>{{ person.name }}</h1><p>{{ person.get_role_display }} · {{ site.name }}</p></div></div>
+<div class="split"><div class="stack"><section class="panel padded stack"><h2>Site assignment</h2>
+<dl class="facts"><dt>Access enabled</dt><dd>{{ person.active|truefalse }}</dd><dt>Account enabled</dt><dd>{{ person.user.is_active|truefalse }}</dd><dt>Expires IST</dt><dd>{{ person.valid_until|date:"d M Y, H:i"|default:"No set expiry" }}</dd><dt>Open assignments</dt><dd>{{ work }}</dd><dt>Version</dt><dd>{{ person.version }}</dd></dl></section>
+{% include 'includes/requests.html' %}</div>
+<section class="panel padded stack"><h2>Change role</h2>
+{% if actor.user_id == person.user_id %}<p class="visually-soft">Ask another finance lead to propose a change to your own permissions.</p>
+{% elif person.valid_until %}<p>Temporary access cannot be elevated here.</p>
+{% elif not fresh %}{% include 'includes/reauth.html' %}
+{% elif writable %}<form method="post" action="{% url 'change' 'access' person.id %}" class="stack">{% csrf_token %}{% operation %}<input type="hidden" name="version" value="{{ person.version }}">
+<label>Proposed role<select name="role" required><option value="">Choose a change</option>
+{% for key,value in roles %}{% if key != person.role or not person.active %}<option value="{{ key }}">{{ value }}</option>{% endif %}{% endfor %}
+{% if person.active %}<option value="inactive">Disable site access</option>{% endif %}</select></label>
+{% include 'includes/proof.html' with label="Authorisation token" %}
+<p class="visually-soft">Another finance lead must approve. Removing write access reassigns open work. Contact the administrator immediately for emergency suspension.</p>
+<button class="btn primary">Request access change</button></form>{% else %}<p>Changes are paused.</p>{% endif %}</section></div>
+{% endblock %}
