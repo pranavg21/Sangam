@@ -50,9 +50,18 @@ def touch(actor, run, reason):
         raise Conflict("The run has been voided.")
     if run.status != "review":
         audit(actor, "run.reopened", run, reason, {"from": run.status})
-    Approval.objects.filter(
+    for request in Approval.objects.filter(
         site=actor.site, kind__in=("close", "cancel"), target=run.id, state="pending"
-    ).update(state="stale", reason="changed", decided_at=timezone.now())
+    ):
+        request.state, request.reason, request.decided_at = "stale", "changed", timezone.now()
+        request.save(update_fields=["state", "reason", "decided_at"])
+        audit(
+            actor,
+            "approval.stale",
+            run,
+            "A pending review no longer matches its source.",
+            {"request": str(request.pk), "reason": request.reason},
+        )
     run.version += 1
     run.status = "review"
     run.save(update_fields=["version", "status"])

@@ -5,6 +5,9 @@
 - A close now includes open bank entries that name a voided advice it replaced. They need a verified posting date, appear in the handoff and count toward the preparers. The settlement and bank pages suggest the same matches. Review earlier signed replacements that may have missed such entries. Their signed copies do not change.
 - A positive supplement on a claim already resolved as paid returns that claim to review, even when the gross allowance is unchanged. Previously the integrity check rejected this valid entry and froze the site.
 - The order of open items on a close sheet no longer depends on the current time, so passing a cutoff cannot invalidate an unchanged request. A close submitted before this change may need to be submitted once more.
+- Reopening a resolved allowance question also reopens closed supplement advices on the same claim.
+- Administrative commands take locks in the same order as web requests. Previously a concurrent save could deadlock and roll back an emergency suspension.
+- The activity log records each pending close or void request that a source change makes stale.
 
 ## 0.2.1 · 22 December 2026
 

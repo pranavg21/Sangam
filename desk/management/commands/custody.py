@@ -7,6 +7,7 @@ import re
 import secrets
 import tempfile
 import unicodedata
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -87,6 +88,13 @@ def save_private(path, value):
         os.close(directory)
 
 
+@contextmanager
+def locked_site(site, *, timeout_ms=15000):
+    """Take the site write lock before its row, as web requests do. The reverse can deadlock."""
+    with workspace(site, write=True, timeout_ms=timeout_ms):
+        yield m.Site.objects.select_for_update().get(pk=site.pk)
+
+
 def event(site, verb, approval, extra=None):
     return audit(
         None,
@@ -101,8 +109,7 @@ def deliver(site, authority, path, raw, receipt, output, *, enrollment=None):
     """Only called after the authorization and snapshot have committed."""
     failed = False
     with transaction.atomic():
-        locked = m.Site.objects.select_for_update().get(pk=site.pk)
-        with workspace(locked, write=True, timeout_ms=120000):
+        with locked_site(site, timeout_ms=120000) as locked:
             if (
                 enrollment
                 and not m.Enrollment.objects.filter(
@@ -337,20 +344,15 @@ class Command(BaseCommand):
                 account=token(o["account"], "account alias"),
             )
         else:
-            sites = m.Site.objects.filter(pk=as_uuid(o["site"]), organisation__synthetic=False)
-            site = (
-                sites.get() if action in ("recover", "suspend") else sites.select_for_update().get()
-            )
+            site = m.Site.objects.get(pk=as_uuid(o["site"]), organisation__synthetic=False)
         if action in ("recover", "suspend"):
             if not site.active:
                 raise CommandError("The site is retired.")
             self.identity(action, o, site, authority)
             return
-        with workspace(
-            site,
-            write=True,
-            timeout_ms=120000 if action in ("unfreeze", "export", "erase") else 15000,
-        ):
+        with locked_site(
+            site, timeout_ms=120000 if action in ("unfreeze", "export", "erase") else 15000
+        ) as site:
             if not site.active and action not in ("export", "hold", "release", "erase"):
                 raise CommandError("The site is retired.")
             if action == "site":
@@ -457,8 +459,7 @@ class Command(BaseCommand):
             m.Enrollment.objects.filter(user=user).delete()
             frozen_sites = False
             for ms in memberships:
-                target_site = m.Site.objects.select_for_update().get(pk=ms.site_id)
-                with workspace(target_site, write=True):
+                with locked_site(ms.site) as target_site:
                     ms.version += 1
                     ms.save(update_fields=["version"])
                     for pending in m.Approval.objects.filter(

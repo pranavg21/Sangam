@@ -12,7 +12,7 @@ from freezegun import freeze_time
 from pypdf import PdfReader
 
 from desk.exports import close_pdf
-from desk.models import Close, Issue
+from desk.models import Close, Issue, Run
 from desk.queries import close_evidence, period_queue
 from desk.services import approval, assurance, intake, ledger, reviews
 from desk.services.base import Invalid, workspace
@@ -460,3 +460,41 @@ def test_passing_a_cutoff_alone_does_not_stale_a_close(current):
     request.refresh_from_db()
     assert request.state == "approved"
     assert Close.objects.get(run=run).snapshot == request.payload
+
+
+def test_reopened_allowance_reopens_every_advice_on_the_claim(desk):
+    d = desk
+    with workspace(d.site, write=True):
+        prior = advice(d, age=3, rows=[row(expected="200", gross="100", tax="0", net="100")])
+        item = supplement(d)
+        later = Run.objects.get(ref="AD-2")
+        request = approval.propose_change(
+            d.billing,
+            "resolve",
+            item,
+            dict(version=item.version, evidence="PAID-1", outcome="paid"),
+        )
+        approval.decide(d.lead, request, "approve")
+        cover(d)
+        assert sign(d, later).snapshot["exceptions"] == []
+        item.refresh_from_db()
+    response = signed_in(d.lead).post(
+        f"/exceptions/{item.pk}/update/",
+        dict(
+            operation=str(uuid4()),
+            acting_as=str(d.lead.pk),
+            version=item.version,
+            state="review",
+            owner=str(item.owner_id),
+            deputy=str(item.deputy_id),
+            action="verify",
+            next_date=date_for(),
+            evidence="PF-3",
+        ),
+    )
+    assert response.status_code == 302
+    with workspace(d.site):
+        later.refresh_from_db()
+        prior.refresh_from_db()
+        assert later.status == prior.status == "review"
+        assert assurance.verify(d.site)["errors"] == {}
