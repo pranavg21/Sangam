@@ -493,6 +493,8 @@ def test_offset_stales_pending_cancel_and_void_clawback_notes_allowance(current)
     )
     cancel_req.refresh_from_db()
     assert cancel_req.state == "stale"
+    logged = Audit.objects.get(site=d.site, kind="approval.stale")
+    assert logged.subject == prior.pk and logged.data["request"] == str(cancel_req.pk)
     # Resolve prior allowance, import clawback to reopen it, then void the clawback.
     allow = Issue.objects.get(site=d.site, line=prior_line, kind="allowance")
     resolve = actions.propose_change(

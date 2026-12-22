@@ -19,8 +19,8 @@ from django.utils import timezone
 
 from desk.models import Allocation, Credit, Issue, Line, Run
 from desk.services.base import Invalid, eligible_owners
-from desk.services.ledger import coverage_windows
-from desk.services.reviews import ACTIONS, prioritize, review_rows
+from desk.services.ledger import coverage_windows, named_refs
+from desk.services.reviews import ACTIONS, review_rows
 
 CASH_KINDS = (Issue.Kind.CASH, Issue.Kind.UNAPPLIED)
 CLOSED = (Run.Status.CLOSED, Run.Status.EXCEPTIONS)
@@ -214,7 +214,7 @@ def close_evidence(site, run):
     windows = coverage_windows(run)
     if not windows:
         raise Invalid(
-            "Verify coverage for the advice, linked deposits and open bank entries naming this advice."
+            "Verify coverage for the advice, linked deposits and open bank entries naming this advice or one it replaced."
         )
     if run.status in (*CLOSED, "void"):
         raise Invalid("This run is already signed off or voided.")
@@ -229,7 +229,7 @@ def close_evidence(site, run):
             site=site, line__run=run, reverses__isnull=True, reversal__isnull=True
         ).values_list("credit_id", flat=True)
     )
-    run_unapplied = Q(credit__reference=run.ref)
+    run_unapplied = Q(credit__reference__in=named_refs(run))
     if linked_credits:
         run_unapplied |= Q(credit_id__in=linked_credits)
     open_items = review_rows(site).filter(
@@ -237,7 +237,17 @@ def close_evidence(site, run):
         | Q(line__claim_id__in=[i.claim_id for i in run.items], kind="allowance")
         | (Q(kind="unapplied", credit__payer=run.payer) & run_unapplied)
     )
-    items = prioritize(open_items)
+    # The digest covers this order. Use recorded facts only, never urgency, which moves with time.
+    items = sorted(
+        open_items,
+        key=lambda x: (
+            x.next_date,
+            x.due is None,
+            x.due.timestamp() if x.due else 0,
+            -abs(x.amount or 0),
+            str(x.pk),
+        ),
+    )
     owners = set(eligible_owners(site.pk).values_list("pk", flat=True))
     valid_owners = all(
         x.owner_id != x.deputy_id and x.owner_id in owners and x.deputy_id in owners for x in items

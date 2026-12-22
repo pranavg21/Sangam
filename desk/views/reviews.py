@@ -126,7 +126,12 @@ def update(request, id):
     was_closed = row.state == "resolved"
     reviews.update_issue(request.actor, row, request.POST)
     if was_closed and row.line_id:
-        ledger.touch(request.actor, row.line.run, "A resolved item was reopened.")
+        reason = "A resolved item was reopened."
+        if row.kind == "allowance":
+            # Every advice on the claim lists its allowance question at close.
+            ledger.touch_claim(request.actor, row.line.claim, reason)
+        else:
+            ledger.touch(request.actor, row.line.run, reason)
     messages.success(request, "The next action and handoff were saved.")
     return redirect("exception", row.pk)
 

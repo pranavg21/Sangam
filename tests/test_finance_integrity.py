@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, time
 from io import BytesIO
 from uuid import uuid4
 
@@ -6,14 +7,26 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
+from freezegun import freeze_time
 from pypdf import PdfReader
 
 from desk.exports import close_pdf
-from desk.models import Close, Issue
+from desk.models import Close, Issue, Run
 from desk.queries import close_evidence, period_queue
 from desk.services import approval, assurance, intake, ledger, reviews
 from desk.services.base import Invalid, workspace
-from tests.conftest import advice, cover, credit, date_for, match, row, signed_in, using_ops
+from tests.conftest import (
+    advice,
+    cover,
+    credit,
+    date_for,
+    match,
+    row,
+    rule_data,
+    signed_in,
+    using_ops,
+)
 
 
 def sign(d, run):
@@ -301,3 +314,187 @@ def test_restore_checks_signed_dates_and_other_financial_facts(sites, tmp_path):
         bank.posted = date_for(1)
         bank.save(update_fields=["posted"])
         assert assurance.verify(d.site)["errors"]["snapshot_evidence"] == 1
+
+
+def replace_advice(d, original, code, line):
+    original.refresh_from_db()
+    request = approval.propose_change(
+        d.billing, "cancel", original, dict(version=original.version, evidence="VOID-1")
+    )
+    approval.decide(d.boss, request, "approve")
+    return advice(d, code, rows=[line], replaces=original.ref)
+
+
+def bank_entry_by_lead(d, reference, age):
+    data = intake.make_preview(
+        d.lead,
+        "bank",
+        dict(count="1", payer=d.payer.pk, source="SRC-9", net="73"),
+        [
+            dict(
+                transaction="TX-9",
+                amount="73",
+                posted=date_for(age),
+                value_date=date_for(age),
+                reference=reference,
+            )
+        ],
+    )
+    return ledger.post(d.lead, data)
+
+
+@pytest.mark.parametrize("replacements", [1, 2])
+def test_replaced_advice_reference_stays_in_coverage_and_handoff(current, replacements):
+    d = current
+    line = row(expected="100", gross="100", tax="0", net="100")
+    original = run = advice(d, rows=[line])
+    for number in range(replacements):
+        run = replace_advice(d, run, str(number + 2), line)
+    match(d, credit(d, "100", "2", ref=run.ref), run.lines.get(), 10000)
+    cover(d, older=0)
+    run.refresh_from_db()
+    pending = approval.propose_close(d.billing, run, dict(version=run.version, verified="yes"))
+
+    # A deposit naming the voided original arrives while the close is pending.
+    other = bank_entry_by_lead(d, original.ref, 55)
+    approval.decide(d.boss, pending, "approve")
+    pending.refresh_from_db()
+    assert pending.state == "stale" and not Close.objects.filter(run=run).exists()
+    with pytest.raises(Invalid, match="coverage"):
+        close_evidence(d.site, run)
+
+    cover(d, older=0)
+    cover(d, older=55, newer=55)
+    run.refresh_from_db()
+    request = approval.propose_close(d.billing, run, dict(version=run.version, verified="yes"))
+    assert str(d.lead.user_id) in request.payload["preparers"]
+    assert request.payload["coverage"]["unallocated"] == 7300
+    assert [x["reference"] for x in request.payload["exceptions"]] == [other.token]
+    with pytest.raises(Invalid, match="different finance"):
+        approval.decide(d.lead, request, "approve")
+    approval.decide(d.boss, request, "approve")
+    run.refresh_from_db()
+    assert run.status == "exceptions"
+    assert assurance.verify(d.site)["errors"] == {}
+
+
+def test_replaced_advice_reference_is_suggested_on_both_screens(desk):
+    d = desk
+    line = row(expected="100", gross="100", tax="0", net="100")
+    with workspace(d.site, write=True):
+        original = advice(d, rows=[line])
+        run = replace_advice(d, original, "2", line)
+        advice(d, "3")
+        bank = credit(d, "100", "9", ref=original.ref)
+    client = signed_in(d.accounts)
+    page = client.get(f"/settlements/{run.pk}/")
+    assert [c.pk for c in page.context["suggestions"]] == [bank.pk]
+    page = client.get(f"/bank/{bank.pk}/")
+    lines = list(page.context["page"])
+    assert lines[0].run_id == run.pk
+    assert [entry.linked for entry in lines] == [True, False]
+
+
+def test_zero_gross_credit_returns_a_paid_claim_to_review(current):
+    d = current
+    prior = advice(d, age=3, rows=[row(expected="200", gross="100", tax="0", net="100")])
+    item = supplement(d)
+    request = approval.propose_change(
+        d.billing, "resolve", item, dict(version=item.version, evidence="PAID-1", outcome="paid")
+    )
+    approval.decide(d.lead, request, "approve")
+    item.refresh_from_db()
+    assert item.outcome == "paid" and item.state == "resolved"
+    advice(
+        d,
+        "3",
+        rows=[
+            row(
+                "3",
+                claim="CL-1",
+                kind="supplement",
+                expected="",
+                gross="0",
+                tax="0",
+                net="50",
+                adjustment="50",
+                adjustment_type="addition",
+                prior_run=prior.ref,
+                prior_line="LN-1",
+            )
+        ],
+    )
+    item.refresh_from_db()
+    assert item.state == "review" and not item.outcome and item.amount == 0
+    assert assurance.verify(d.site)["errors"] == {}
+
+
+def test_passing_a_cutoff_alone_does_not_stale_a_close(current):
+    d = current
+    today = timezone.localdate()
+
+    def at(hour, minute):
+        return datetime.combine(today, time(hour, minute), tzinfo=reviews.IST)
+
+    with freeze_time(at(9, 0)):
+        rule = approval.new_rule(d.billing, rule_data(d))
+        approval.decide(d.lead, rule, "approve")
+        run = advice(d, age=15, rows=[row(), row("2")])
+        item = Issue.objects.get(kind="allowance", line__claim__token="CL-1")
+        reviews.verify_deadline(
+            d.billing,
+            item,
+            dict(
+                version=item.version,
+                rule=rule.target,
+                trigger_date=date_for(15),
+                trigger_proof="PF-1",
+            ),
+        )
+        assert item.due == at(17, 30)
+        cover(d)
+        run.refresh_from_db()
+        request = approval.propose_close(d.billing, run, dict(version=run.version, verified="yes"))
+    with freeze_time(at(17, 31)):
+        approval.decide(d.boss, request, "approve")
+    request.refresh_from_db()
+    assert request.state == "approved"
+    assert Close.objects.get(run=run).snapshot == request.payload
+
+
+def test_reopened_allowance_reopens_every_advice_on_the_claim(desk):
+    d = desk
+    with workspace(d.site, write=True):
+        prior = advice(d, age=3, rows=[row(expected="200", gross="100", tax="0", net="100")])
+        item = supplement(d)
+        later = Run.objects.get(ref="AD-2")
+        request = approval.propose_change(
+            d.billing,
+            "resolve",
+            item,
+            dict(version=item.version, evidence="PAID-1", outcome="paid"),
+        )
+        approval.decide(d.lead, request, "approve")
+        cover(d)
+        assert sign(d, later).snapshot["exceptions"] == []
+        item.refresh_from_db()
+    response = signed_in(d.lead).post(
+        f"/exceptions/{item.pk}/update/",
+        dict(
+            operation=str(uuid4()),
+            acting_as=str(d.lead.pk),
+            version=item.version,
+            state="review",
+            owner=str(item.owner_id),
+            deputy=str(item.deputy_id),
+            action="verify",
+            next_date=date_for(),
+            evidence="PF-3",
+        ),
+    )
+    assert response.status_code == 302
+    with workspace(d.site):
+        later.refresh_from_db()
+        prior.refresh_from_db()
+        assert later.status == prior.status == "review"
+        assert assurance.verify(d.site)["errors"] == {}

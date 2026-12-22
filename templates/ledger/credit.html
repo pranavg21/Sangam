@@ -18,7 +18,7 @@
     <div class="split-line">
       <div><a href="{% url 'run' l.run.id %}" class="text-link">{{ l.run.ref }}</a> · <a href="{% url 'line' l.id %}">{{ l.claim.token }}</a><small>{{ l.token }} · {{ l.run.received|date:"d M Y" }}</small></div>
       <div><strong>{{ l.remaining|inr }}</strong><small>Open amount</small></div>
-      {% if l.linked %}<span class="badge green">Same reference</span>{% endif %}
+      {% if l.linked %}<span class="badge green">{% if c.reference == l.run.ref %}Same reference{% else %}Replaces {{ c.reference }}{% endif %}</span>{% endif %}
     </div>
     {% if accounts and writable %}
     <details class="disclosure" {% if l.linked and forloop.first %}open{% endif %}>

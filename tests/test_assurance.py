@@ -1,10 +1,13 @@
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from uuid import uuid4
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection, connections
 from django.utils import timezone
 from freezegun import freeze_time
 
@@ -220,6 +223,46 @@ def test_emergency_suspension_reassigns_cases_and_invalidates_requests(sites):
         assert issue.owner_id == original_deputy
         assert issue.owner_id != issue.deputy_id and issue.deputy_id != d.billing.pk
         assert verify(d.site)["errors"] == {}
+
+
+def test_emergency_suspension_waits_for_a_concurrent_save(sites):
+    d = sites[0]
+    d.billing.user.username = "billing.named"
+    d.billing.user.save(update_fields=["username"])
+
+    def suspend():
+        try:
+            call_command(
+                "custody",
+                "suspend",
+                site=str(d.site.pk),
+                username="billing.named",
+                proof="ORI-1",
+                counterproof="ORI-2",
+            )
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with workspace(d.site, write=True):
+            task = pool.submit(suspend)
+            deadline = time.monotonic() + 2
+            waiting = False
+            while not waiting and not task.done() and time.monotonic() < deadline:
+                with connection.cursor() as c:
+                    c.execute(
+                        "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted"
+                        " AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))"
+                    )
+                    waiting = c.fetchone()[0]
+                time.sleep(0.02)
+            assert waiting
+            advice(d)
+        task.result(timeout=10)
+    d.billing.user.refresh_from_db()
+    assert not d.billing.user.is_active
+    with workspace(d.site):
+        assert Run.objects.count() == 1 and verify(d.site)["errors"] == {}
 
 
 def test_understaffed_emergency_freezes_until_handoff(sites):
