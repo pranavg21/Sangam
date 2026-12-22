@@ -48,7 +48,7 @@
   </section>
 </div>
 {% if snapshot.exceptions %}
-<section class="panel"><div class="panel-head"><h2>Exception handoff</h2><span class="caption muted">Includes open bank entries linked to or referencing this advice</span></div>
+<section class="panel"><div class="panel-head"><h2>Exception handoff</h2><span class="caption muted">Includes open bank entries linked to or referencing this advice or one it replaced</span></div>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Unresolved items">
 <table><thead><tr><th>Reference</th><th>Question</th><th class="num">Amount</th><th>Owner / Cover</th><th>Next action</th><th>Cutoff IST</th><th>Evidence</th></tr></thead><tbody>
 {% for i in snapshot.exceptions %}

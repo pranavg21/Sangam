@@ -65,6 +65,33 @@ def touch_claim(actor, claim, reason):
         touch(actor, run, reason)
 
 
+def named_refs(run):
+    """The advice's own reference and those of the voided advices it replaced.
+
+    A replacement needs a new reference, but the bank can still quote the original.
+    """
+    refs = [run.ref]
+    while run.replaces_id:
+        run = run.replaces
+        refs.append(run.ref)
+    return refs
+
+
+def current_ref(payer, ref):
+    """Follow a bank reference through any replacements to the latest advice."""
+    run = Run.objects.filter(site=payer.site_id, payer=payer, ref=ref).first()
+    while run:
+        ref = run.ref
+        run = Run.objects.filter(site=payer.site_id, replaces=run).first()
+    return ref
+
+
+def paid_claim(site, claim):
+    return Issue.objects.filter(
+        site=site, line__claim=claim, kind=K.ALLOWANCE, state=S.RESOLVED, outcome="paid"
+    ).exists()
+
+
 LINE_FIELDS = (
     "token",
     "kind",
@@ -238,16 +265,7 @@ def post(actor, data):
                 owners=bank_owners,
                 evidence=line.evidence,
             )
-            paid_offset = (
-                line.adjustment_type == "offset"
-                and Issue.objects.filter(
-                    site=site,
-                    line__claim=prior.claim,
-                    kind=K.ALLOWANCE,
-                    state=S.RESOLVED,
-                    outcome="paid",
-                ).exists()
-            )
+            paid_offset = line.adjustment_type == "offset" and paid_claim(site, prior.claim)
             if line.adjustment_type == "clawback" or paid_offset:
                 touch_claim(actor, prior.claim, "A later payment offsets this claim.")
                 refresh_allowance(
@@ -259,8 +277,14 @@ def post(actor, data):
                 )
             else:
                 touch(actor, prior.run, "A linked adjustment referenced this advice.")
+        # Any further payment needs its own evidence, even when it leaves the gross unchanged.
+        recheck = line.kind == "supplement" and line.net > 0 and paid_claim(site, claim)
         refresh_allowance(
-            actor, claim, reason="A supplement changed the gross allowance.", owners=owners
+            actor,
+            claim,
+            force=recheck,
+            reason="A supplement changed the evidence for this claim.",
+            owners=owners,
         )
     if (
         sum(run.lines.values_list("net", flat=True)) != run.net_control
@@ -300,9 +324,7 @@ def _match_effects(actor, credit, line, amount, evidence, original=None):
     sync_balance(actor, K.UNAPPLIED, remaining(credit), credit=credit)
     if original and line.kind == "supplement":
         claim = line.claim
-        if Issue.objects.filter(
-            site=actor.site, line__claim=claim, kind=K.ALLOWANCE, state=S.RESOLVED, outcome="paid"
-        ).exists():
+        if paid_claim(actor.site, claim):
             refresh_allowance(
                 actor, claim, force=True, reason="A receipt supporting resolution was reversed."
             )
@@ -515,7 +537,7 @@ def coverage(actor, fields):
 
 
 def coverage_windows(run):
-    """Cover the advice, active receipts and open deposits naming the advice.
+    """Cover the advice, active receipts and open deposits naming the advice or one it replaced.
 
     Prefers the newest valid single window spanning [min, max]. If no single valid check covers
     the full span (such as late receipts posted >92 days after advice receipt), selects valid
@@ -531,7 +553,7 @@ def coverage_windows(run):
                 site=run.site,
                 kind=K.UNAPPLIED,
                 credit__payer=run.payer,
-                credit__reference=run.ref,
+                credit__reference__in=named_refs(run),
                 credit__voided=False,
             )
             .exclude(state=S.RESOLVED)

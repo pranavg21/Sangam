@@ -30,7 +30,7 @@
 </div>{% if r.line_count > visible|length %}<a class="row divided link" href="{% params details='all' %}">First 25 lines · Show all {{ r.line_count }} lines {% icon 'chevron-down' 16 %}</a>{% endif %}</section>
 <div class="split"><div class="stack">
 {% if suggestions and r.open_cash and r.status != 'void' %}<section class="panel"><div class="panel-head"><h2>Possible receipts</h2><span class="badge amber">Verify first</span></div>
-{% for c in suggestions %}<a class="row" href="{% url 'credit' c.id %}"><span>{{ c.token }}<small>Reference matches this advice</small></span><strong>{{ c.remaining|inr }}</strong></a>{% endfor %}</section>{% endif %}
+{% for c in suggestions %}<a class="row" href="{% url 'credit' c.id %}"><span>{{ c.token }}<small>{% if c.reference == r.ref %}Reference matches this advice{% else %}Names replaced advice {{ c.reference }}{% endif %}</small></span><strong>{{ c.remaining|inr }}</strong></a>{% endfor %}</section>{% endif %}
 <section class="panel"><div class="panel-head"><h2>Bank allocations</h2><span class="badge {% if not r.open_cash %}green{% else %}amber{% endif %}">{{ r.percent }}% of lines matched</span></div>
 {% if has_allocations %}<div class="table-scroll" role="region" tabindex="0" aria-label="Bank allocations"><table><thead><tr><th>Bank entry</th><th>Line</th><th>Evidence</th><th class="num">Allocated</th></tr></thead><tbody>
 {% for l in r.items %}{% for a in l.active_allocations %}<tr data-row><td><a class="row-link" href="{% url 'credit' a.credit_id %}">{{ a.credit.token }}</a><small>{{ a.credit.posted|date:"d M Y" }}</small></td>

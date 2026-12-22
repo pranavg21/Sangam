@@ -88,7 +88,9 @@ def run(request, id):
     visible = obj.items if request.GET.get("details") == "all" else obj.items[:25]
     suggestions = [
         queries.bank_state(c)
-        for c in queries.bank_entries(site).filter(payer=obj.payer, voided=False, reference=obj.ref)
+        for c in queries.bank_entries(site).filter(
+            payer=obj.payer, voided=False, reference__in=ledger.named_refs(obj)
+        )
     ]
     return render(
         request,
@@ -202,6 +204,7 @@ def credit(request, id):
     )
     lines = Line.objects.none()
     q = request.GET.get("q", "").strip()[:32]
+    linked_ref = ledger.current_ref(obj.payer, obj.reference) if obj.reference else ""
     if obj.remaining and not obj.voided:
         direction = {"remaining_val__gt": 0} if obj.remaining > 0 else {"remaining_val__lt": 0}
         lines = (
@@ -215,10 +218,10 @@ def credit(request, id):
                 Q(claim__token__icontains=q) | Q(run__ref__icontains=q) | Q(token__icontains=q)
             )
         lines = lines.select_related("run", "claim")
-        if obj.reference:
+        if linked_ref:
             lines = lines.annotate(
                 sort_linked=Case(
-                    When(run__ref=obj.reference, then=Value(0)),
+                    When(run__ref=linked_ref, then=Value(0)),
                     default=Value(1),
                 )
             ).order_by("sort_linked", "-run__received", "run__ref", "token", "pk")
@@ -227,7 +230,7 @@ def credit(request, id):
     current_page = ui.page(request, lines, 10)
     for line in current_page.object_list:
         line.remaining = line.remaining_val
-        line.linked = obj.reference == line.run.ref
+        line.linked = linked_ref == line.run.ref
         line.suggested = min(abs(line.remaining), abs(obj.remaining)) * (
             1 if line.remaining > 0 else -1
         )

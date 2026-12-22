@@ -5,7 +5,7 @@
 <a class="btn primary" href="{% url 'coverage' %}?payer={{ r.payer.pk }}">Check coverage</a><a class="btn" href="{% url 'run' r.id %}">Return to settlement</a></div>
 {% else %}
 {% include 'includes/snapshot.html' %}
-{% if period_queue %}<aside class="notice">Across this payer’s checked dates, {{ period_queue.count }} open bank entries total {{ period_queue.total|inr }} in absolute value as of {{ period_queue.as_of|date:"d M Y, H:i:s" }} IST. This live queue is outside the signed sheet. The handoff above includes every linked or directly referenced open entry.</aside>{% endif %}
+{% if period_queue %}<aside class="notice">Across this payer’s checked dates, {{ period_queue.count }} open bank entries total {{ period_queue.total|inr }} in absolute value as of {{ period_queue.as_of|date:"d M Y, H:i:s" }} IST. This live queue is outside the signed sheet. The handoff above includes every open entry linked to or naming this advice or one it replaced.</aside>{% endif %}
 {% if writable %}<form class="panel padded stack" method="post" action="{% url 'submit-close' r.id %}">{% csrf_token %}{% operation %}
 <input type="hidden" name="version" value="{{ r.version }}"><input type="hidden" name="signature" value="{{ signature }}">
 <h2>{% if snapshot.exceptions %}Close with exceptions{% else %}Close with no exceptions{% endif %}</h2>

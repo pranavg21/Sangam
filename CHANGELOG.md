@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- A close now includes open bank entries that name a voided advice it replaced. They need a verified posting date, appear in the handoff and count toward the preparers. The settlement and bank pages suggest the same matches. Review earlier signed replacements that may have missed such entries. Their signed copies do not change.
+- A positive supplement on a claim already resolved as paid returns that claim to review, even when the gross allowance is unchanged. Previously the integrity check rejected this valid entry and froze the site.
+- The order of open items on a close sheet no longer depends on the current time, so passing a cutoff cannot invalidate an unchanged request. A close submitted before this change may need to be submitted once more.
+
 ## 0.2.1 · 22 December 2026
 
 - Replaced the PDF renderer with a fixed, local Typst template. The installation no longer includes ReportLab or Pillow. The first 0.2.0 CI run flagged [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) on 22 December. No scanner exception was added.
