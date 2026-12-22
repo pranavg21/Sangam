@@ -44,6 +44,8 @@ The server renders the HTML. Small local JavaScript modules handle form convenie
 
 ## Evidence and limits
 
+For a close PDF, `desk/close_document.py` projects the stored snapshot into JSON. A fixed local [Typst template](../desk/close.typ) handles page layout. It treats names, references and amounts as text. The renderer has no template uploads or remote resources and uses only bundled fonts. A missing glyph or rendering warning stops issuance before the audit event. Each page has the advice reference, digest, named recipient, unique export ID and page number. Keep the original signed snapshot for reconciliation.
+
 Audit events form a per-site SHA-256 chain. The scheduled verification role can export a site identifier, event count, head digest, versioned financial fingerprint, control counts, verification time and fault categories to the separate evidence account. Each written object is encrypted and retained for the approved duration. This can expose alteration relative to a previously trusted head. It does not prove source truth, prevent all rewriting by a privileged party before publication, establish a legal signature, or reconstruct missing rows by itself.
 
 Security telemetry records route, outcome, duration and random request ID. Business activity and login evidence are separate. Do not enable SQL parameter logging, body capture, replay analytics or unredacted proxy logs. The web service limits finance downloads and neutralises spreadsheet formula prefixes. Local files can still be copied after download. Use named recipients, controlled storage and an independent disposal register.

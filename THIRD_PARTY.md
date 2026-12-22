@@ -11,4 +11,4 @@ The application ships local copies of the following assets. Each retains its ori
 
 The Devanagari faces come from the release archive's `googlefonts/ttf` directory. The regular and bold font files are unmodified. The walkthrough includes its own [Inter notice](docs/images/LICENSE-Inter).
 
-The [runtime inventory](sbom.cdx.json) describes Python dependencies. [uv.lock](uv.lock) also lists development dependencies. The regional files in `ops/certs` are public RDS trust bundles for certificate validation. Review the base operating system, package and container licences separately before redistribution.
+The [runtime inventory](sbom.cdx.json) describes Python dependencies, including [Typst's Python binding](https://github.com/messense/typst-py) for local PDF layout and [uharfbuzz](https://github.com/harfbuzz/uharfbuzz) for font coverage checks. [uv.lock](uv.lock) also lists development dependencies. The regional files in `ops/certs` are public RDS trust bundles for certificate validation. Review the base operating system, package and container licences separately before redistribution.

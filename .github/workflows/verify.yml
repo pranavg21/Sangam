@@ -19,6 +19,9 @@ jobs:
         env:
           POSTGRES_DB: sangam
           POSTGRES_USER: operator
+          # Boundary tests deliberately provoke database errors. Keep the SQL
+          # and its bound values out of the public service-container log.
+          POSTGRES_INITDB_ARGS: --set=log_min_error_statement=panic
           POSTGRES_PASSWORD: local-disposable-ci
         ports: ["5432:5432"]
         options: >-
@@ -71,17 +74,18 @@ jobs:
           docker compose build keys
           docker compose up -d
           curl --fail --retry 18 --retry-delay 3 --retry-all-errors --max-time 6 http://127.0.0.1:3000/health/ready/
-          python tools/review_demo.py
+          python tools/review_demo.py --check-pdf
           docker build --target runtime -t sangam-local:ci .
           docker run --rm --network none --read-only \
             -e DJANGO_SECRET_KEY="$(openssl rand -hex 48)" \
             -e SANGAM_ORIGIN=https://ci.invalid \
             -e DATABASE_URL='postgresql://sangam_app@db.invalid/sangam?sslmode=verify-full' \
             sangam-local:ci python manage.py check --deploy --fail-level ERROR
-      - name: Check the runtime lock against current advisories
+      - name: Check runtime and developer dependencies against current advisories
         run: |
           uv pip check
           uv audit --locked --no-dev
+          uv audit --locked
       - name: Stop the isolated test project
         if: always()
         run: docker compose down

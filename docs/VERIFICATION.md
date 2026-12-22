@@ -1,6 +1,6 @@
-# Verification record · 0.2.0
+# Verification record · 0.2.1
 
-**Synthetic evaluation only.** On 21 December 2026 the Linux suite passed 155 tests with 87% line coverage across the configured Django packages. These local results describe the 0.2.0 source tree. Use the [verification workflow history](https://github.com/pranavg21/Sangam/actions/workflows/verify.yml) to check the specific Git revision you plan to run.
+**Synthetic evaluation only.** On 22 December 2026 the Linux suite passed 160 tests with 87% line coverage across the configured Django packages. These local results describe the 0.2.1 source tree. Use the [verification workflow history](https://github.com/pranavg21/Sangam/actions/workflows/verify.yml) to check the specific Git revision you plan to run.
 
 ## What was exercised
 
@@ -9,16 +9,18 @@
 | PostgreSQL privileges and migration | Two sites, forced row security, restricted web and verification roles, schema rollback and re-upgrade, owner-only reconciliation, transactional import retry |
 | Finance workflows | Original and supplemental advice, offsets, clawbacks, partial allocation, reversal, void, deadline amendment, coverage gaps, conflicting review and an uninvolved signer |
 | Continuity | 10,001 open items produced parts of 10,000 and 1. Every issue ID occurred once. An independent reader verified part hashes. A concurrent write completed outside the export snapshot. Revoking access during rendering stopped delivery. |
-| Evidence and recovery | Independent PDF readback and rendered page inspection, mixed-script names, maximum accepted amount, changed bank date, changed unsigned source, changed audit head, wrong roster and a later-history check |
+| Evidence and recovery | PDF readback with pypdf and PDFium, rendered pages checked with Poppler, mixed-script names, 100-line advice, maximum accepted amount, changed bank date, changed unsigned source, changed audit head, wrong roster and a later-history check |
 | Browser | Chromium virtual authenticator and two-person close. A separate loopback demo sweep opened 24 pages at widths of 320, 390, 768, 1,024 and 1,440 pixels. No page errors, document overflows or automated axe violations were reported in that sweep. The public walkthrough was also checked with both payment orders and keyboard input. |
 | Build checks | Django system check, migration drift check, Ruff, dependency compatibility and CloudFormation lint for both templates. Docker Compose configuration parsed on the workstation. Container builds and runtime smoke tests are separate CI steps. |
-| Dependency audit | `uv audit --locked --no-dev` reported no known advisories or adverse project statuses for the 29 runtime packages on the check date. The scan excludes the OS and does not establish absence of unknown defects. |
+| Dependency audit | `uv audit --locked --no-dev` reported no known advisories or adverse project statuses for 27 runtime packages. The scan including development tools covered 45 packages with the same result. Scans exclude the OS and do not establish absence of unknown defects. |
 
-The clean Linux demo reached the ready endpoint in 24.24 seconds and the browser opened the example by 28.77 seconds, after dependencies and PostgreSQL binaries were available. Startup time varies with storage, network and package caches.
+The clean Linux demo reached the ready endpoint in 18.6 seconds and the browser opened the example by 22.9 seconds, after dependencies and PostgreSQL binaries were available. Startup time varies with storage, network and package caches.
+
+**PDF reader limit.** PDFium returned the original Devanagari names in the mixed-script fixture. Some text extractors, including pypdf in this test, misread the order of certain shaped characters. Compare names with the signed browser view before using extracted text in another system. The tests use pypdf for amounts and PDFium for shaped text.
 
 ## Measured workload
 
-The [individual observations](../benchmarks/synthetic-0.2.json) are elapsed seconds from a loopback exercise. A separate fresh clone of the same synthetic database started each series. Each clone accumulated its own bursts. The fixture had 25 sites, 85,000 advice lines, 60,000 allocations, 600 service-approved historical closes and 52,525 open questions. Historical allocations were bulk-loaded for setup. Live test imports went through preview, confirmation and redirected detail. Reads requested the overview. Updates saved an exception.
+The [individual observations](../benchmarks/synthetic-0.2.json) are elapsed seconds from a 0.2.0 loopback exercise before the PDF renderer changed. These bursts did not measure downloads. A separate fresh clone of the same synthetic database started each series. Each clone accumulated its own bursts. The fixture had 25 sites, 85,000 advice lines, 60,000 allocations, 600 service-approved historical closes and 52,525 open questions. Historical allocations were bulk-loaded for setup. Live test imports went through preview, confirmation and redirected detail. Reads requested the overview. Updates saved an exception.
 
 | Active sites | Bursts | Completed | Import p95 | Overview p95 | Update p95 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -44,9 +46,10 @@ SANGAM_MODE=test uv run --frozen python -m coverage run -m pytest -q --tb=short
 uv run --frozen python -m coverage report --fail-under=85
 uv pip check
 uv audit --locked --no-dev
+uv audit --locked
 ```
 
-For the browser sweep, start the [local demo](../README.md#run-locally) on port 3000 and run `uv run --frozen python tools/review_demo.py`. The [CI workflow](../.github/workflows/verify.yml) contains the infrastructure, container, health and dependency checks. Regenerate the inventory after changing the lock.
+For the browser sweep, start the [local demo](../README.md#run-locally) on port 3000 and run `uv run --frozen python tools/review_demo.py`. On a fresh disposable demo, add `--check-pdf` to open the approved ADV-2045 example and verify the downloaded copy. This optional check creates one audit event and consumes one export from the demo quota. The [CI workflow](../.github/workflows/verify.yml) contains the infrastructure, container, health and dependency checks. Regenerate the inventory after changing the lock.
 
 ```sh
 uv export --locked --no-dev --no-emit-project -o requirements.txt

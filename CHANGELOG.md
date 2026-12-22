@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.1 · 22 December 2026
+
+- Replaced the PDF renderer with a fixed, local Typst template. The installation no longer includes ReportLab or Pillow. The first 0.2.0 CI run flagged [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) on 22 December. No scanner exception was added.
+- Every page carries the advice reference, snapshot digest, full export ID, named recipient and page count. The local reader checks cover all 100 lines of a full advice, large rupee amounts, long references, mixed Latin and Devanagari names and failed renders.
+- Rebuild the demo image or sync the new lock before upgrading. No schema migration is needed from 0.2.0. Existing decisions keep their original snapshots and digests. A newly issued PDF has a new export ID and different layout.
+
 ## 0.2.0 · 21 December 2026
 
 This is a synthetic evaluation release. It changes the database schema, the contents of new close sheets and the export contract.

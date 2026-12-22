@@ -20,7 +20,7 @@ A payer allows ₹48,000, withholds ₹4,800 and offsets ₹700. The hospital re
 
 A shortfall is a question for review. Recording it never increases reported collections.
 
-**Version 0.2.0 is for synthetic evaluation only.** The public walkthrough works in the browser with fixed fictional data. The full demo runs locally and deliberately supports switching identities. Keep real claims, people, identifiers, bank data, credentials and documents out. The app has no live payment, payer, hospital or messaging integration.
+**Version 0.2.1 is for synthetic evaluation only.** The public walkthrough works in the browser with fixed fictional data. The full demo runs locally and deliberately supports switching identities. Keep real claims, people, identifiers, bank data, credentials and documents out. The app has no live payment, payer, hospital or messaging integration.
 
 ## Run locally
 
