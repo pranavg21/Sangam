@@ -20,12 +20,16 @@ from desk.services import intake, ledger
 from desk.services.base import workspace
 
 TEST_OPS_ROLE = "sangam_ops_qa"
+SOURCE_DB_NAME = settings.DATABASES["default"]["NAME"]
 
 
-@pytest.fixture(scope="session", autouse=True)
-def test_roles(django_db_setup, django_db_blocker):
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup, django_db_blocker):
+    """Grant roles only after pytest-django provisions a test database for a database test."""
     with django_db_blocker.unblock():
         assert settings.MODE == "test" and settings.TEST_ROLE != settings.RUNTIME_ROLE
+        if connection.settings_dict["NAME"] == SOURCE_DB_NAME:
+            pytest.fail("Refusing to grant roles outside Django's isolated test database.")
         with connection.cursor() as c:
             c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [TEST_OPS_ROLE])
             if not c.fetchone():

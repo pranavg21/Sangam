@@ -375,6 +375,11 @@ def test_replaced_advice_reference_stays_in_coverage_and_handoff(current, replac
     approval.decide(d.boss, request, "approve")
     run.refresh_from_db()
     assert run.status == "exceptions"
+    signed = Close.objects.get(run=run)
+    pdf = PdfReader(BytesIO(close_pdf(d.boss, signed).content))
+    output = " ".join(" ".join(page.extract_text() for page in pdf.pages).split())
+    assert other.token in output and date_for(55) in output
+    assert "2 bank entries / ₹173" in output and "Unallocated for this advice ₹73" in output
     assert assurance.verify(d.site)["errors"] == {}
 
 

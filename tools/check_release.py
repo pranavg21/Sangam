@@ -10,12 +10,18 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = {"examples/advice.csv", "examples/bank.csv"}
 BINARY = {".ttf", ".woff2", ".png"}
+INVENTORY = {"pyproject.toml", "uv.lock", "requirements.txt", "sbom.cdx.json"}
+# This check also runs under the CI host's Python before the project environment exists.
+INVENTORY_ERRORS = (ValueError, KeyError, TypeError, AttributeError)
 PRIVATE = re.compile(
     r"(^|/)(\.env(?:\.|$)|\.demo|\.aws|\.venv|\.cache|\.pytest_cache|\.ruff_cache|"
     r"__pycache__|local-artifacts|staticfiles|artifacts|uploads|secrets|private|backups|"
-    r"exports|logs|data|node_modules|test-results|playwright-report|\.codex|\.agents|\.idea|\.vscode)(?:/|$)"
+    r"exports|logs|data|node_modules|test-results|playwright-report|\.codex|\.agents|"
+    r"\.gemini|\.idea|\.vscode)(?:/|$)"
     r"|(^|/)(audit|pilot)(?:\.[^/]+)?$"
-    r"|\.(?:pem|key|p12|pfx|jks|kdbx|sqlite\d*|db|dump|sql|bak|xlsx?|pdf|log|har|zip|tgz|tar|gz|jsonl|pyc)$",
+    r"|(?:credentials?|secrets?)[^/]*\.json$|(?:enrollment|invite)[^/]*\.txt$"
+    r"|\.(?:pem|key|p12|pfx|jks|kdbx|pgpass|sqlite\d*|db|dump|sql|bak|xls\w*|pdf|log|har|"
+    r"trace|zip|tgz|tar|gz|jsonl|pyc)$",
     re.IGNORECASE,
 )
 MARKERS = {
@@ -47,6 +53,7 @@ def index():
 
 def check_files(files):
     problems = []
+    inventory = {}
     objects = subprocess.run(
         ["git", "cat-file", "--batch"],
         input=b"\n".join(files.values()) + b"\n",
@@ -79,6 +86,8 @@ def check_files(files):
         except UnicodeError:
             problems.append(f"{path} is an unrecognized binary")
             continue
+        if path in INVENTORY:
+            inventory[path] = text
         if "\0" in text:
             problems.append(f"{path} has binary content")
         for key in ("home directory", "private key block"):
@@ -97,27 +106,43 @@ def check_files(files):
                     or resolved.relative_to(ROOT).as_posix() not in files
                 ):
                     problems.append(f"{path} has a broken or private local link")
+    try:
+        problems.extend(check_inventory(inventory))
+    except INVENTORY_ERRORS:
+        problems.append("Cannot read the staged project, lockfile or CycloneDX inventory.")
     return problems
 
 
-def check_inventory():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    sbom = json.loads((ROOT / "sbom.cdx.json").read_text())
+def check_inventory(inventory):
+    missing = INVENTORY.difference(inventory)
+    if missing:
+        return [f"Missing staged inventory file {path}" for path in sorted(missing)]
+    project = tomllib.loads(inventory["pyproject.toml"])["project"]
+    lock = tomllib.loads(inventory["uv.lock"])
+    sbom = json.loads(inventory["sbom.cdx.json"])
     component = sbom["metadata"]["component"]
     packages = {(v["name"].lower(), v["version"]) for v in sbom["components"]}
-    requirements = (ROOT / "requirements.txt").read_text()
+    requirements = inventory["requirements.txt"]
     pinned = {
         (name.lower(), version)
         for name, version in re.findall(r"^([a-zA-Z0-9._-]+)==([^ \\;\n]+)", requirements, re.M)
     }
-    if packages != pinned or not pinned or component["version"] != project["version"]:
+    locked = {(p["name"].lower(), p.get("version")) for p in lock["package"]}
+    roots = [p for p in lock["package"] if p["source"].get("virtual") == "."]
+    if (
+        packages != pinned
+        or not pinned
+        or not pinned.issubset(locked)
+        or len(roots) != 1
+        or any(project[k] != component[k] or project[k] != roots[0][k] for k in ("name", "version"))
+    ):
         return ["Regenerate the runtime requirements and CycloneDX inventory from uv.lock."]
     return []
 
 
 def main():
     files = index()
-    problems = check_files(files) + check_inventory()
+    problems = check_files(files)
     if problems:
         for issue in problems:
             print(issue, file=sys.stderr)

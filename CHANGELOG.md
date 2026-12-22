@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.2.2 · 22 December 2026
+
+Rebuild the demo image or sync the lockfile when upgrading from 0.2.1. No schema migration is needed.
 
 - A close now includes open bank entries that name a voided advice it replaced. They need a verified posting date, appear in the handoff and count toward the preparers. The settlement and bank pages suggest the same matches. Review earlier signed replacements that may have missed such entries. Their signed copies do not change.
 - A positive supplement on a claim already resolved as paid returns that claim to review, even when the gross allowance is unchanged. Previously the integrity check rejected this valid entry and froze the site.
@@ -8,6 +10,7 @@
 - Reopening a resolved allowance question also reopens closed supplement advices on the same claim.
 - Administrative commands take locks in the same order as web requests. Previously a concurrent save could deadlock and roll back an emergency suspension.
 - The activity log records each pending close or void request that a source change makes stale.
+- The publication check reads the project, lockfile, requirements and dependency inventory from the Git index together. It also rejects more private file types. Running only non-database tests no longer attempts to grant PostgreSQL roles.
 
 ## 0.2.1 · 22 December 2026
 

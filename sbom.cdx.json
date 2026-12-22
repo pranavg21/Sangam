@@ -2,9 +2,9 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
   "version": 1,
-  "serialNumber": "urn:uuid:f4d581d3-db0a-420f-ad30-053a8942236b",
+  "serialNumber": "urn:uuid:aa45977e-670b-4c35-9b04-023508e355f9",
   "metadata": {
-    "timestamp": "2026-12-22T04:13:48.814451859Z",
+    "timestamp": "2026-12-22T11:28:15.854555255Z",
     "tools": [
       {
         "vendor": "Astral Software Inc.",
@@ -14,9 +14,9 @@
     ],
     "component": {
       "type": "library",
-      "bom-ref": "sangam-desk-1@0.2.1",
+      "bom-ref": "sangam-desk-1@0.2.2",
       "name": "sangam-desk",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "properties": [
         {
           "name": "uv:package:is_project_root",
@@ -2430,7 +2430,7 @@
       ]
     },
     {
-      "ref": "sangam-desk-1@0.2.1",
+      "ref": "sangam-desk-1@0.2.2",
       "dependsOn": [
         "argon2-cffi-2@25.1.0",
         "boto3-5@1.45.1",

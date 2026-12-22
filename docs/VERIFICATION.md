@@ -1,6 +1,6 @@
-# Verification record · 0.2.1
+# Verification record · 0.2.2
 
-**Synthetic evaluation only.** On 22 December 2026 the Linux suite passed 160 tests with 87% line coverage across the configured Django packages. These local results describe the 0.2.1 source tree. Use the [verification workflow history](https://github.com/pranavg21/Sangam/actions/workflows/verify.yml) to check the specific Git revision you plan to run.
+**Synthetic evaluation only.** On 22 December 2026 the Linux suite passed 169 tests with 87% line coverage across the configured Django packages. These local results describe the 0.2.2 source tree. Use the [verification workflow history](https://github.com/pranavg21/Sangam/actions/workflows/verify.yml) to check the specific Git revision you plan to run.
 
 ## What was exercised
 
@@ -8,13 +8,15 @@
 | --- | --- |
 | PostgreSQL privileges and migration | Two sites, forced row security, restricted web and verification roles, schema rollback and re-upgrade, owner-only reconciliation, transactional import retry |
 | Finance workflows | Original and supplemental advice, offsets, clawbacks, partial allocation, reversal, void, deadline amendment, coverage gaps, conflicting review and an uninvolved signer |
+| Replacement evidence | A deposit referencing the voided original invalidated a pending close. After verifying the deposit date and closing with a separate signer, the downloaded PDF showed both deposits totaling ₹173 with ₹73 unallocated. The check passed after one replacement and after two. |
+| Release checks | Temporary Git repositories with mismatched staged versions, an unreadable lockfile and private filenames were rejected. Three tests ran with no PostgreSQL socket available. |
 | Continuity | 10,001 open items produced parts of 10,000 and 1. Every issue ID occurred once. An independent reader verified part hashes. A concurrent write completed outside the export snapshot. Revoking access during rendering stopped delivery. |
 | Evidence and recovery | PDF readback with pypdf and PDFium, rendered pages checked with Poppler, mixed-script names, 100-line advice, maximum accepted amount, changed bank date, changed unsigned source, changed audit head, wrong roster and a later-history check |
 | Browser | Chromium virtual authenticator and two-person close. A separate loopback demo sweep opened 24 pages at widths of 320, 390, 768, 1,024 and 1,440 pixels. No page errors, document overflows or automated axe violations were reported in that sweep. The public walkthrough was also checked with both payment orders and keyboard input. |
 | Build checks | Django system check, migration drift check, Ruff, dependency compatibility and CloudFormation lint for both templates. Docker Compose configuration parsed on the workstation. Container builds and runtime smoke tests are separate CI steps. |
 | Dependency audit | `uv audit --locked --no-dev` reported no known advisories or adverse project statuses for 27 runtime packages. The scan including development tools covered 45 packages with the same result. Scans exclude the OS and do not establish absence of unknown defects. |
 
-The clean Linux demo reached the ready endpoint in 18.6 seconds and the browser opened the example by 22.9 seconds, after dependencies and PostgreSQL binaries were available. Startup time varies with storage, network and package caches.
+The clean Linux demo reached the ready endpoint in 21.3 seconds and the browser opened the example by 25.9 seconds, after dependencies and PostgreSQL binaries were available. Startup time varies with storage, network and package caches.
 
 **PDF reader limit.** PDFium returned the original Devanagari names in the mixed-script fixture. Some text extractors, including pypdf in this test, misread the order of certain shaped characters. Compare names with the signed browser view before using extracted text in another system. The tests use pypdf for amounts and PDFium for shaped text.
 
@@ -33,7 +35,7 @@ The exercise ran on Ubuntu 26.04 under WSL on x86-64, 16 available logical proce
 
 ## Reproduce the checks
 
-Start with an empty disposable PostgreSQL 17 cluster. Create a database named `sangam`, an isolated test operator with permission to create test databases and roles, and a non-login role `sangam_qa` without superuser, creation or row-security bypass privileges. Give the test operator permission to assume the test roles. The test harness creates a separate verification role. Set `DATABASE_URL` in the private test environment to the disposable database. Never point these commands at an existing installation.
+Install Git for the temporary repository tests. Start with an empty disposable PostgreSQL 17 cluster. Create a database named `sangam`, an isolated test operator with permission to create test databases and roles, and a non-login role `sangam_qa` without superuser, creation or row-security bypass privileges. Give the test operator permission to assume the test roles. The test harness creates a separate verification role. Set `DATABASE_URL` in the private test environment to the disposable database. Never point these commands at an existing installation.
 
 ```sh
 uv sync --locked --python 3.14.10
